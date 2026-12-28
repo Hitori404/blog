@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{layout :: head('管理员登录')}"></head>
+<head th:replace="~{layout :: head('管理员登录', ${_csrf})}"></head>
 <body class="login">
 <main class="login-card panel">
   <a class="brand" href="/">

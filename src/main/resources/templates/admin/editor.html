@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{layout :: head('写文章')}"></head>
+<head th:replace="~{layout :: head('写文章', ${_csrf})}"></head>
 <body class="workspace">
 <header class="site-header">
   <div class="wrap nav">

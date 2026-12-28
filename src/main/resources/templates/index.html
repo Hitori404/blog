@@ -6,7 +6,7 @@
 <main class="wrap">
   <section class="hero" th:if="${query.isEmpty() && posts.page == 1}">
     <div class="hero-copy">
-      <h1 th:text="${siteName}"></h1>
+      <h1><th:block th:replace="~{layout :: siteNameMark}"></th:block></h1>
       <p th:text="${description}"></p>
       <a th:if="${!posts.items.isEmpty()}" id="random" class="btn" th:href="@{/articles/{id}(id=${posts.items[0].id})}">
         <i data-icon="shuffle"></i>随便读读
@@ -34,13 +34,12 @@
     </a>
   </div>
   <div class="empty" th:if="${posts.items.isEmpty()}">
-    <img src="/plane.svg" width="52" height="52" alt="">
+    <img src="/bocchi-icon.svg" width="52" height="52" alt="">
     <h3 th:text="${query.isEmpty() ? '这里还没有文章' : '没有找到匹配的文章'}"></h3>
     <a th:if="${query.isEmpty() && posts.page == 1}" class="btn" href="/admin/editor">写第一篇文章</a>
     <a th:unless="${query.isEmpty() && posts.page == 1}" class="text-link" href="/">返回首页</a>
   </div>
   <nav th:replace="~{layout :: pager('/')}"></nav>
 </main>
-<footer th:replace="~{layout :: footer}"></footer>
 </body>
 </html>

@@ -6,16 +6,22 @@
   <meta name="referrer" content="no-referrer">
   <meta th:if="${_csrf != null}" name="csrf" th:content="${_csrf.token}">
   <title th:text="${label == '' ? siteName : label + ' · ' + siteName}"></title>
-  <link rel="icon" href="/plane.svg">
+  <link rel="icon" href="/bocchi-icon.svg">
   <script src="/theme.js"></script>
   <link rel="stylesheet" href="/vendor/github-dark.min.css">
   <link rel="stylesheet" href="/site.css">
   <script defer src="/site.js"></script>
 </head>
 <body>
+<th:block th:fragment="siteNameMark">
+  <span th:classappend="${siteName == 'Bocchi'} ? 'visually-hidden'" th:text="${siteName}"></span>
+  <svg th:if="${siteName == 'Bocchi'}" class="signature" viewBox="57 58 236 154" aria-hidden="true">
+    <use href="/bocchi.svg#signature"></use>
+  </svg>
+</th:block>
 <header th:fragment="siteNav(active)" class="site-header">
   <div class="wrap nav">
-    <a href="/" class="brand"><img src="/plane.svg" width="34" height="34" alt=""><span th:text="${siteName}"></span></a>
+    <a href="/" class="brand"><th:block th:replace="~{layout :: siteNameMark}"></th:block></a>
     <nav class="tabs" aria-label="主导航">
       <a href="/" th:classappend="${active == 'home'} ? 'active'"><i data-icon="home"></i>首页</a>
       <a href="/archive" th:classappend="${active == 'archive'} ? 'active'"><i data-icon="archive"></i>归档</a>
@@ -42,8 +48,5 @@
   <span th:text="|${posts.page} / ${posts.totalPages}|"></span>
   <a th:if="${posts.page < posts.totalPages}" th:href="@{${url}(page=${posts.page + 1},q=${query})}">下一页</a>
 </nav>
-<footer th:fragment="footer" class="footer">
-  <img src="/plane.svg" width="19" height="19" alt=""><span th:text="|${siteName} · ${#temporals.year(#temporals.createNow())}|"></span>
-</footer>
 </body>
 </html>

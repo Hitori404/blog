@@ -3,7 +3,10 @@
 <head th:replace="~{layout :: head('管理员登录')}"></head>
 <body class="login">
 <main class="login-card panel">
-  <a class="brand" href="/"><img class="portrait" src="/images/hitori.png" width="58" height="58" alt="后藤一里"><span th:text="${siteName}"></span></a>
+  <a class="brand" href="/">
+    <img class="portrait" src="/images/hitori.png" width="58" height="58" alt="后藤一里">
+    <th:block th:replace="~{layout :: siteNameMark}"></th:block>
+  </a>
   <h1 th:text="${setup ? '设置管理员密码' : '管理员登录'}"></h1>
   <p th:if="${setup}">仅首次使用。请从本机项目目录的 <code>data/setup-code.txt</code> 复制初始化码，为唯一的管理员 admin 设置密码。</p>
   <p role="alert" class="error" th:if="${param.error}" th:text="${setup ? '请检查初始化码和密码长度。' : '账号或密码有误，请重新输入。'}"></p>

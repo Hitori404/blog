@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{layout :: head('文章管理')}"></head>
+<head th:replace="~{layout :: head('文章管理', ${_csrf})}"></head>
 <body>
 <header th:replace="~{layout :: siteNav('')}"></header>
 <main class="wrap dashboard">

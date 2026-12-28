@@ -41,6 +41,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -75,9 +76,12 @@ class BlogHttpIT {
         }
         mvc.perform(get("/admin/login")).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andExpect(content().string(containsString("action=\"/admin/login\"")))
                 .andExpect(content().string(containsString("name=\"password\"")))
                 .andExpect(content().string(containsString("name=\"_csrf\"")))
                 .andExpect(content().string(not(containsString("/register"))));
+        mvc.perform(admin(get("/admin/login"))).andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin"));
         mvc.perform(get("/register")).andExpect(status().isNotFound());
         mvc.perform(get("/about")).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
@@ -101,18 +105,30 @@ class BlogHttpIT {
     }
 
     @Test
-    @DisplayName("仅管理员在空首页看到管理和写作入口，搜索无结果时可返回首页")
-    void showWritingLinksOnlyToAdmins() throws Exception {
+    @DisplayName("管理员访问空首页、关于页和空搜索结果时看到与访客相同的页面")
+    void keepPublicPagesInVisitorMode() throws Exception {
         mvc.perform(get("/").with(user("reader").roles("READER"))).andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("href=\"/admin"))));
-        mvc.perform(admin(get("/"))).andExpect(status().isOk())
-                .andExpect(content().string(containsString("href=\"/admin\"")))
-                .andExpect(content().string(containsString("管理文章")))
-                .andExpect(content().string(containsString("href=\"/admin/editor\"")))
-                .andExpect(content().string(containsString("写第一篇文章")));
+        for (String path : List.of("/", "/about", "/archive", "/search?q=Java", "/?owner=true&admin=true")) {
+            assertVisitorView(path);
+        }
         mvc.perform(admin(get("/search").param("q", "Java"))).andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("写第一篇文章"))))
                 .andExpect(content().string(containsString("返回首页")));
+    }
+
+    @Test
+    @DisplayName("管理员从后台写作和退出，公开列表与文章详情保持访客视图")
+    void keepWritingInDashboard() throws Exception {
+        ArticleVO article = publish(createDraft());
+        for (String path : List.of("/", "/archive", "/search?q=java", "/articles/" + article.id())) {
+            assertVisitorView(path);
+        }
+        mvc.perform(admin(get("/admin"))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("name=\"csrf\"")))
+                .andExpect(content().string(containsString("href=\"/admin/editor\"")))
+                .andExpect(content().string(containsString("href=\"/admin/editor?id=" + article.id() + "\"")))
+                .andExpect(content().string(containsString("action=\"/admin/logout\"")));
     }
 
     @Test
@@ -313,6 +329,15 @@ class BlogHttpIT {
 
     private MockHttpServletRequestBuilder admin(MockHttpServletRequestBuilder request) {
         return request.with(user("admin").roles("ADMIN"));
+    }
+
+    private void assertVisitorView(String path) throws Exception {
+        byte[] visitorPage = mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("href=\"/admin"))))
+                .andExpect(content().string(not(containsString("name=\"csrf\""))))
+                .andReturn().getResponse().getContentAsByteArray();
+        mvc.perform(admin(get(path))).andExpect(status().isOk())
+                .andExpect(content().bytes(visitorPage));
     }
 
     private ResultActions write(MockHttpServletRequestBuilder request, Object payload) throws Exception {

@@ -5,7 +5,6 @@ import com.example.blog.article.service.ArticleService;
 import com.example.blog.article.vo.PublishedArticleVO;
 import com.example.blog.common.exception.BusinessException;
 import com.example.blog.config.Administrator;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,11 +29,10 @@ class BlogController {
     private final Markdown markdown;
 
     @ModelAttribute
-    void site(Model model, HttpServletRequest request, @Value("${blog.name}") String name,
+    void site(Model model, @Value("${blog.name}") String name,
               @Value("${blog.description}") String description) {
         model.addAttribute("siteName", name);
         model.addAttribute("description", description);
-        model.addAttribute("owner", request.isUserInRole("ADMIN"));
     }
 
     @GetMapping({"/", "/search"})

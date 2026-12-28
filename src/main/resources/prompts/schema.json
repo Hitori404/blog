@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "suggestions": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["suggestions"],
+  "additionalProperties": false
+}

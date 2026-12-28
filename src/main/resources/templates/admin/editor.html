@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('写文章')}"></head>
+<body class="workspace">
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="text-link" href="/admin"><i data-icon="back"></i>文章管理</a>
+    <span id="state" role="status" th:text="${article == null ? '新草稿' : (article.modified ? '有未发布修改' : (article.published ? '已发布' : '草稿已保存'))}"></span>
+    <div class="actions">
+      <a id="live" target="_blank" rel="noopener" class="text-link" th:hidden="${article == null || !article.published}"
+         th:href="${article != null ? '/articles/' + article.id : '/'}">查看文章</a>
+      <button id="save" class="btn secondary">保存草稿</button>
+      <button id="publish" class="btn"><i data-icon="send"></i><span th:text="${article != null && article.published ? '更新发布' : '发布'}"></span></button>
+    </div>
+  </div>
+</header>
+<main class="wrap studio">
+  <section class="panel sheet" th:attr="data-id=${article?.id},data-version=${article?.version}">
+    <input id="title" aria-label="文章标题" placeholder="输入文章标题" maxlength="200" th:value="${article?.title}">
+    <textarea id="summary" rows="2" aria-label="文章摘要" placeholder="添加摘要（选填）" maxlength="500" th:text="${article?.summary}"></textarea>
+    <div class="tools">
+      <div class="formats">
+        <button data-md="heading" title="二级标题">H₂</button>
+        <button data-md="bold" title="粗体"><b>B</b></button>
+        <button data-md="italic" title="斜体"><em>I</em></button>
+        <button data-md="list" title="列表"><i data-icon="list"></i></button>
+        <button data-md="code" title="代码块"><i data-icon="code"></i></button>
+        <button data-md="link" title="链接"><i data-icon="link"></i></button>
+      </div>
+      <div class="switch">
+        <button data-view="edit" aria-pressed="true">编辑</button>
+        <button data-view="split" aria-pressed="false">分栏</button>
+        <button data-view="preview" aria-pressed="false">预览</button>
+      </div>
+    </div>
+    <div class="panes" data-mode="edit">
+      <textarea id="content" aria-label="文章正文" maxlength="100000" spellcheck="false" placeholder="开始写作，支持 Markdown…" th:text="${article?.content}"></textarea>
+      <div class="prose" id="preview"></div>
+    </div>
+    <div class="between"><small id="count"></small><small>Markdown · Ctrl + S 保存</small></div>
+  </section>
+  <aside class="panel assistant">
+    <h3><i data-icon="magic"></i>Codex 写作助手</h3>
+    <div class="toolset">
+      <button data-ai="titles">生成标题</button>
+      <button data-ai="summary">生成摘要</button>
+      <button data-ai="polish">润色全文</button>
+      <button data-ai="selection" disabled>润色选段</button>
+    </div>
+    <p class="hint">点击时会将正文或选段发送给 Codex。只有采纳后才会修改编辑区。</p>
+    <div id="suggestion" aria-live="polite" hidden>
+      <b id="aiTitle"></b>
+      <div id="answer"></div>
+      <div class="actions"><button id="ignore" class="text-link">忽略</button><button id="accept" class="btn">采纳</button></div>
+    </div>
+  </aside>
+</main>
+<div id="toast" role="status" hidden></div>
+<script defer src="/vendor/highlight.min.js"></script>
+<script defer src="/admin.js"></script>
+<script defer src="/editor.js"></script>
+</body></html>

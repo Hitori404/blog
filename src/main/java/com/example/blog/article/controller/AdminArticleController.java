@@ -1,0 +1,68 @@
+package com.example.blog.article.controller;
+
+import com.example.blog.article.dto.ArticleCreateDTO;
+import com.example.blog.article.dto.ArticleUpdateDTO;
+import com.example.blog.article.dto.ArticleVersionDTO;
+import com.example.blog.article.dto.PreviewDTO;
+import com.example.blog.article.service.ArticleService;
+import com.example.blog.article.vo.ArticleVO;
+import com.example.blog.article.Markdown;
+import com.example.blog.common.result.Result;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** 管理文章的写入接口。版本不匹配返回 409，目标不存在返回 404。 */
+@RestController
+@RequestMapping("/api/admin")
+@RequiredArgsConstructor
+public class AdminArticleController {
+    private final ArticleService articleService;
+    private final Markdown markdown;
+
+    /** 保存带标题的新草稿，返回标识及初始版本。 */
+    @PostMapping("/articles")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Result<ArticleVO> create(@Valid @RequestBody ArticleCreateDTO draft) {
+        return Result.success(articleService.createArticle(draft));
+    }
+
+    /** 按版本完整更新指定草稿，返回最新草稿。 */
+    @PutMapping("/articles/{id}")
+    public Result<ArticleVO> update(@PathVariable long id, @Valid @RequestBody ArticleUpdateDTO draft) {
+        return Result.success(articleService.updateArticle(id, draft));
+    }
+
+    /** 发布已保存的非空正文，替换同一篇文章的公开快照。 */
+    @PostMapping("/articles/{id}/publish")
+    public Result<ArticleVO> publish(@PathVariable long id, @Valid @RequestBody ArticleVersionDTO request) {
+        return Result.success(articleService.publishArticle(id, request.version()));
+    }
+
+    /** 撤回公开内容，返回保留的草稿。 */
+    @PostMapping("/articles/{id}/unpublish")
+    public Result<ArticleVO> unpublish(@PathVariable long id, @Valid @RequestBody ArticleVersionDTO request) {
+        return Result.success(articleService.unpublishArticle(id, request.version()));
+    }
+
+    /** 永久删除指定版本及其快照。 */
+    @DeleteMapping("/articles/{id}")
+    public Result<Void> delete(@PathVariable long id, @Valid @RequestBody ArticleVersionDTO request) {
+        articleService.deleteArticle(id, request.version());
+        return Result.success(null);
+    }
+
+    /** 使用与访客页相同的渲染器，返回预览 HTML，不持久化正文。 */
+    @PostMapping("/preview")
+    public Result<String> preview(@Valid @RequestBody PreviewDTO request) {
+        return Result.success(markdown.render(request.content()));
+    }
+}

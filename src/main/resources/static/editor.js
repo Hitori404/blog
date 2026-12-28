@@ -1,0 +1,216 @@
+'use strict';
+
+const select = selector => document.querySelector(selector);
+const fields = ['title', 'summary', 'content'].map(id => select('#' + id));
+const [titleField, summary, content] = fields;
+const sheet = select('.sheet');
+const state = select('#state');
+const save = select('#save');
+const publish = select('#publish');
+const preview = select('#preview');
+const panes = select('.panes');
+const live = select('#live');
+const aiButtons = [...document.querySelectorAll('[data-ai]')];
+const selectionButton = select('[data-ai=selection]');
+let id = sheet.dataset.id;
+let version = Number(sheet.dataset.version);
+let dirty = false;
+let saving = false;
+let generating = false;
+let previewTimer;
+let revision = 0;
+
+function refreshCount() {
+    select('#count').textContent = content.value.replace(/\s/g, '').length + ' 字';
+}
+
+function changed() {
+    dirty = true;
+    state.textContent = '尚未保存';
+    refreshCount();
+    schedulePreview();
+}
+
+fields.forEach(field => field.addEventListener('input', changed));
+refreshCount();
+window.addEventListener('beforeunload', event => {
+    if (dirty || saving) {
+        event.preventDefault();
+        event.returnValue = true;
+    }
+});
+document.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        save.click();
+    }
+});
+
+function showSaved(article) {
+    id = article.id;
+    version = article.version;
+    history.replaceState(null, '', '/admin/editor?id=' + id);
+    titleField.value = article.title;
+    dirty = false;
+    live.href = '/articles/' + id;
+    live.hidden = !article.published;
+    publish.querySelector('span').textContent = article.published ? '更新发布' : '发布';
+    state.textContent = article.modified ? '有未发布修改' : (article.published ? '已发布' : '草稿已保存');
+}
+
+async function persist(makePublic) {
+    if (saving) return;
+    if (!titleField.value.trim()) {
+        titleField.focus();
+        return toast('请先填写文章标题');
+    }
+    if (makePublic && !content.value.trim()) return toast('发布前请填写正文');
+    saving = true;
+    save.disabled = publish.disabled = true;
+    fields.forEach(field => field.readOnly = true);
+    try {
+        if (dirty || !id) {
+            const body = {title: titleField.value, summary: summary.value, content: content.value};
+            if (id) body.version = version;
+            showSaved(await api(id ? 'articles/' + id : 'articles', body, id ? 'PUT' : 'POST'));
+        }
+        if (makePublic) showSaved(await api('articles/' + id + '/publish', {version}));
+        toast(makePublic ? '已发布，可查看公开文章' : '已保存草稿');
+    } catch (error) {
+        toast(error.message);
+    } finally {
+        saving = false;
+        fields.forEach(field => field.readOnly = false);
+        save.disabled = publish.disabled = false;
+    }
+}
+save.onclick = () => persist(false);
+publish.onclick = () => persist(true);
+
+function schedulePreview() {
+    const current = ++revision;
+    clearTimeout(previewTimer);
+    if (panes.dataset.mode === 'edit') return;
+    previewTimer = setTimeout(async () => {
+        try {
+            const html = await api('preview', {content: content.value});
+            if (current !== revision) return;
+            preview.innerHTML = html;
+            preview.querySelectorAll('pre code').forEach(block => hljs.highlightElement(block));
+            if (!html) preview.textContent = '正文预览';
+        } catch (error) {
+            if (current === revision) preview.textContent = error.message;
+        }
+    }, 220);
+}
+document.querySelectorAll('[data-view]').forEach(button => {
+    button.onclick = () => {
+        panes.dataset.mode = button.dataset.view;
+        document.querySelectorAll('[data-view]').forEach(el => el.setAttribute('aria-pressed', el === button));
+        schedulePreview();
+    };
+});
+const syntax = {
+    heading: ['## ', '', '小标题'], bold: ['**', '**', '粗体'], italic: ['*', '*', '斜体'],
+    list: ['- ', '', '列表项'], link: ['[', '](https://)', '链接文字'],
+    code: ['\n```java\n', '\n```\n', '代码']
+};
+document.querySelectorAll('[data-md]').forEach(button => {
+    button.onmousedown = event => event.preventDefault();
+    button.onclick = () => {
+        if (saving) return;
+        if (panes.dataset.mode === 'preview') select('[data-view=edit]').click();
+        const [left, right, label] = syntax[button.dataset.md];
+        const start = content.selectionStart;
+        const end = content.selectionEnd;
+        const text = content.value.slice(start, end) || label;
+        if (content.value.length + left.length + right.length + text.length - (end - start) > content.maxLength) {
+            return toast('正文长度已达上限');
+        }
+        content.setRangeText(left + text + right, start, end);
+        content.focus();
+        content.setSelectionRange(start + left.length, start + left.length + text.length);
+        changed();
+    };
+});
+
+function syncSelection() {
+    selectionButton.disabled = generating || content.selectionStart === content.selectionEnd;
+}
+content.addEventListener('select', syncSelection);
+content.addEventListener('selectionchange', syncSelection);
+content.addEventListener('input', syncSelection);
+selectionButton.onmousedown = event => event.preventDefault();
+
+const suggestion = select('#suggestion');
+const answer = select('#answer');
+const accept = select('#accept');
+const ignore = select('#ignore');
+const aiTitle = select('#aiTitle');
+let pending;
+ignore.onclick = () => {
+    suggestion.hidden = true;
+    answer.replaceChildren();
+    pending = null;
+};
+
+async function suggest(action) {
+    if (generating) return;
+    const local = action === 'selection';
+    const start = local ? content.selectionStart : 0;
+    const end = local ? content.selectionEnd : content.value.length;
+    const original = content.value;
+    const source = original.slice(start, end);
+    if (!source.trim()) return toast(local ? '请选中需要润色的文字' : '请先输入正文');
+    if (source.length > 32000) return toast('单次最多处理 32000 个字符，请选中较短的段落');
+    const target = action === 'titles' ? titleField : action === 'summary' ? summary : content;
+    const previous = target.value;
+    generating = true;
+    aiButtons.forEach(button => button.disabled = true);
+    suggestion.hidden = false;
+    ignore.hidden = accept.hidden = true;
+    aiTitle.textContent = 'Codex 正在生成…';
+    answer.replaceChildren();
+    try {
+        const result = await api('codex/' + (local ? 'polish' : action), {content: source});
+        aiTitle.textContent = action === 'titles' ? '选择一个标题' : '修改建议';
+        pending = {target, previous, start, end, text: result};
+        if (action === 'titles') {
+            pending.text = result[0];
+            result.forEach((value, index) => {
+                const option = document.createElement('button');
+                option.textContent = value;
+                option.setAttribute('aria-pressed', index === 0);
+                option.onclick = () => {
+                    pending.text = value;
+                    [...answer.children].forEach(el => el.setAttribute('aria-pressed', el === option));
+                };
+                answer.append(option);
+            });
+        } else {
+            answer.textContent = result;
+        }
+        accept.hidden = false;
+    } catch (error) {
+        aiTitle.textContent = '未能生成建议';
+        answer.textContent = error.message;
+    } finally {
+        generating = false;
+        ignore.hidden = false;
+        aiButtons.forEach(button => button.disabled = false);
+        syncSelection();
+    }
+}
+aiButtons.forEach(button => button.onclick = () => suggest(button.dataset.ai));
+accept.onclick = () => {
+    if (saving || !pending) return;
+    const {target, previous, start, end, text} = pending;
+    if (target.value !== previous) return toast('原文已修改，为避免覆盖请重新生成');
+    const value = target === content ? previous.slice(0, start) + text + previous.slice(end) : text;
+    if (value.length > target.maxLength) return toast('建议内容超出字数限制，请缩短后再试');
+    target.value = value;
+    changed();
+    ignore.click();
+    target.focus();
+    toast('建议已采纳，尚未保存');
+};

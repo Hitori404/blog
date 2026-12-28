@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${post.title})}"></head>
+<body>
+<header th:replace="~{layout :: siteNav('')}"></header>
+<main class="wrap narrow panel">
+  <div class="between">
+    <a href="/" class="text-link"><i data-icon="back"></i>返回首页</a>
+    <a th:if="${owner}" class="text-link" th:href="@{/admin/editor(id=${post.id})}"><i data-icon="write"></i>编辑文章</a>
+  </div>
+  <h1 class="article-title" th:text="${post.title}"></h1>
+  <time><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy 年 MM 月 dd 日')}"></span></time>
+  <article class="prose reading" th:utext="${html}"></article>
+  <a href="/archive" class="text-link">更多文章 <i data-icon="next"></i></a>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+<script src="/vendor/highlight.min.js"></script>
+<script src="/highlight.js"></script>
+</body>
+</html>

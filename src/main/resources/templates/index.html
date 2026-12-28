@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('')}"></head>
+<body>
+<header th:replace="~{layout :: siteNav('home')}"></header>
+<main class="wrap">
+  <section class="hero" th:if="${query.isEmpty() && posts.page == 1}">
+    <div class="hero-copy">
+      <h1 th:text="${siteName}"></h1>
+      <p th:text="${description}"></p>
+      <a th:if="${!posts.items.isEmpty()}" id="random" class="btn" th:href="@{/articles/{id}(id=${posts.items[0].id})}">
+        <i data-icon="shuffle"></i>随便读读
+      </a>
+    </div>
+    <div class="record">
+      <img src="/images/hitori.png" alt="《孤独摇滚！》后藤一里" width="400" height="400">
+    </div>
+  </section>
+  <div class="section-head">
+    <h2 th:if="${query.isEmpty()}"><i data-icon="book"></i>最新文章</h2>
+    <h2 th:unless="${query.isEmpty()}"><a class="round" href="/" title="返回首页"><i data-icon="back"></i></a>
+      <span th:text="|“${query}” 的搜索结果 · ${posts.total}|"></span></h2>
+    <div class="switch" th:if="${!posts.items.isEmpty()}">
+      <button data-layout="grid" title="卡片视图" aria-label="卡片视图" aria-pressed="true"><i data-icon="grid"></i></button>
+      <button data-layout="list" title="列表视图" aria-label="列表视图" aria-pressed="false"><i data-icon="list"></i></button>
+    </div>
+  </div>
+  <div class="posts" id="posts">
+    <a class="post-card" th:each="post : ${posts.items}" th:href="@{/articles/{id}(id=${post.id})}">
+      <time><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy.MM.dd')}"></span></time>
+      <h3 th:text="${post.title}"></h3>
+      <p th:if="${!post.summary.isBlank()}" th:text="${post.summary}"></p>
+      <i data-icon="next"></i>
+    </a>
+  </div>
+  <div class="empty" th:if="${posts.items.isEmpty()}">
+    <img src="/plane.svg" width="52" height="52" alt="">
+    <h3 th:text="${query.isEmpty() ? '这里还没有文章' : '没有找到匹配的文章'}"></h3>
+    <a th:if="${query.isEmpty() && posts.page == 1}" class="btn" href="/admin/editor">写第一篇文章</a>
+    <a th:unless="${query.isEmpty() && posts.page == 1}" class="text-link" href="/">返回首页</a>
+  </div>
+  <nav th:replace="~{layout :: pager('/')}"></nav>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

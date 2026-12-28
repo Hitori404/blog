@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('归档')}"></head>
+<body>
+<header th:replace="~{layout :: siteNav('archive')}"></header>
+<main class="wrap narrow panel">
+  <h1 class="heading"><i data-icon="archive"></i>文章归档 <small th:text="|共 ${posts.total} 篇|"></small></h1>
+  <p class="empty" th:if="${posts.items.isEmpty()}">这里还没有文章</p>
+  <th:block th:each="item, row : ${posts.items}">
+    <h3 class="year" th:if="${row.first || posts.items[row.index - 1].publishedAt.year != item.publishedAt.year}"
+        th:text="${item.publishedAt.year}"></h3>
+    <a class="entry" th:href="@{/articles/{id}(id=${item.id})}">
+      <time th:text="${#temporals.format(item.publishedAt, 'MM.dd')}"></time>
+      <b th:text="${item.title}"></b><i data-icon="next"></i>
+    </a>
+  </th:block>
+  <nav th:replace="~{layout :: pager('/archive')}"></nav>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

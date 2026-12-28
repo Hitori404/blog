@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(label)">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta th:if="${_csrf != null}" name="csrf" th:content="${_csrf.token}">
+  <title th:text="${label == '' ? siteName : label + ' · ' + siteName}"></title>
+  <link rel="icon" href="/plane.svg">
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/vendor/github-dark.min.css">
+  <link rel="stylesheet" href="/site.css">
+  <script defer src="/site.js"></script>
+</head>
+<body>
+<header th:fragment="siteNav(active)" class="site-header">
+  <div class="wrap nav">
+    <a href="/" class="brand"><img src="/plane.svg" width="34" height="34" alt=""><span th:text="${siteName}"></span></a>
+    <nav class="tabs" aria-label="主导航">
+      <a href="/" th:classappend="${active == 'home'} ? 'active'"><i data-icon="home"></i>首页</a>
+      <a href="/archive" th:classappend="${active == 'archive'} ? 'active'"><i data-icon="archive"></i>归档</a>
+      <a href="/about" th:classappend="${active == 'about'} ? 'active'"><i data-icon="about"></i>关于</a>
+    </nav>
+    <div class="actions">
+      <button id="search" class="round" title="搜索文章" aria-label="搜索文章"><i data-icon="search"></i></button>
+      <button id="theme" class="round" title="切换主题" aria-label="切换主题"><i data-icon="moon"></i><i data-icon="sun"></i></button>
+      <a th:if="${owner}" class="btn" href="/admin"><i data-icon="draft"></i>管理文章</a>
+      <a th:unless="${owner}" class="btn" href="/admin"><i data-icon="write"></i>写文章</a>
+    </div>
+  </div>
+  <dialog id="find">
+    <form action="/search" class="search-box">
+      <i data-icon="search"></i>
+      <input name="q" type="search" maxlength="200" autofocus aria-label="文章标题" placeholder="搜索文章标题…" th:value="${query}">
+      <button class="btn">搜索</button>
+      <button type="button" class="round dismiss" title="关闭"><i data-icon="close"></i></button>
+    </form>
+  </dialog>
+</header>
+<nav th:fragment="pager(url)" class="pager" th:if="${posts.totalPages > 1}">
+  <a th:if="${posts.page > 1}" th:href="@{${url}(page=${posts.page - 1},q=${query})}">上一页</a>
+  <span th:text="|${posts.page} / ${posts.totalPages}|"></span>
+  <a th:if="${posts.page < posts.totalPages}" th:href="@{${url}(page=${posts.page + 1},q=${query})}">下一页</a>
+</nav>
+<footer th:fragment="footer" class="footer">
+  <img src="/plane.svg" width="19" height="19" alt=""><span th:text="|${siteName} · ${#temporals.year(#temporals.createNow())}|"></span>
+</footer>
+</body>
+</html>

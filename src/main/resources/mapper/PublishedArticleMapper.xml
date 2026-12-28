@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.blog.article.mapper.PublishedArticleMapper">
+    <!-- LOCATE 按字面查找，用户输入的 % 和 _ 不会扩展为通配符。 -->
+    <sql id="titleFilter">
+        <if test="keyword != null and !keyword.isEmpty()">
+            WHERE LOCATE(LOWER(#{keyword}), LOWER(title)) &gt; 0
+        </if>
+    </sql>
+
+    <select id="countByTitle" resultType="long">
+        SELECT COUNT(*) FROM published_article
+        <include refid="titleFilter"/>
+    </select>
+
+    <select id="pageByTitle" resultType="com.example.blog.article.entity.PublishedArticle">
+        SELECT article_id, title, summary, published_at
+        FROM published_article
+        <include refid="titleFilter"/>
+        ORDER BY published_at DESC, article_id DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+</mapper>

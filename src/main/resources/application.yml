@@ -1,0 +1,35 @@
+server:
+  address: 127.0.0.1
+  port: ${BLOG_PORT:8080}
+  servlet:
+    session:
+      timeout: 4h
+      cookie:
+        same-site: strict
+        http-only: true
+  error:
+    include-message: never
+    include-stacktrace: never
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/blog;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+  mvc:
+    log-request-details: false
+  thymeleaf:
+    cache: true
+mybatis-plus:
+  global-config:
+    banner: false
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"
+blog:
+  name: ${BLOG_NAME:海风手记}
+  description: ${BLOG_DESCRIPTION:记录代码、日常与偶尔的奇思妙想。}
+  admin-hash: ${BLOG_ADMIN_HASH:}
+  admin-file: ./data/admin.bcrypt

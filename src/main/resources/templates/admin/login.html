@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('管理员登录')}"></head>
+<body class="login">
+<main class="login-card panel">
+  <a class="brand" href="/"><img class="portrait" src="/images/hitori.png" width="58" height="58" alt="后藤一里"><span th:text="${siteName}"></span></a>
+  <h1 th:text="${setup ? '设置管理员密码' : '管理员登录'}"></h1>
+  <p th:if="${setup}">仅首次使用。请从本机项目目录的 <code>data/setup-code.txt</code> 复制初始化码，为唯一的管理员 admin 设置密码。</p>
+  <p role="alert" class="error" th:if="${param.error}" th:text="${setup ? '请检查初始化码和密码长度。' : '账号或密码有误，请重新输入。'}"></p>
+  <p class="success" th:if="${param.created}">密码已设置，请登录。</p>
+  <form th:action="${setup ? '/admin/setup' : '/admin/login'}" method="post">
+    <label th:if="${setup}">初始化码<input name="code" autocomplete="one-time-code" autofocus required></label>
+    <label th:unless="${setup}">管理员账号<input name="username" autocomplete="username" value="admin" readonly></label>
+    <label>密码<input type="password" name="password" th:autofocus="${!setup}" th:autocomplete="${setup ? 'new-password' : 'current-password'}"
+      th:placeholder="${setup ? '至少 10 个字符，最多 72 字节' : '输入管理员密码'}" th:minlength="${setup ? 10 : 1}" maxlength="72" required></label>
+    <button class="btn" th:text="${setup ? '设置密码' : '登录'}"></button>
+  </form>
+  <a class="text-link" href="/"><i data-icon="back"></i>返回首页</a>
+</main>
+</body></html>

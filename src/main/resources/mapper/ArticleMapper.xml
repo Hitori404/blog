@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.blog.article.mapper.ArticleMapper">
+    <!-- 按快照版本判断是否有未发布的保存记录，避免加载或比较两份正文。 -->
+    <sql id="draftColumns">
+        a.id, a.title, a.summary, a.version, a.created_at, a.updated_at, p.published_at,
+        (p.article_id IS NOT NULL) AS published,
+        (p.article_id IS NOT NULL AND p.version &lt;&gt; a.version) AS modified
+    </sql>
+
+    <select id="getWithPublication" resultType="com.example.blog.article.entity.Article">
+        SELECT <include refid="draftColumns"/>, a.content
+        FROM article a LEFT JOIN published_article p ON a.id = p.article_id
+        WHERE a.id = #{id}
+    </select>
+
+    <select id="listWithPublication" resultType="com.example.blog.article.entity.Article">
+        SELECT <include refid="draftColumns"/>
+        FROM article a LEFT JOIN published_article p ON a.id = p.article_id
+        ORDER BY a.updated_at DESC, a.id DESC
+    </select>
+</mapper>

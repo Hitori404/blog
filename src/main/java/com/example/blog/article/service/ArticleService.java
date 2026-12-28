@@ -1,0 +1,53 @@
+package com.example.blog.article.service;
+
+import com.example.blog.article.dto.ArticleCreateDTO;
+import com.example.blog.article.dto.ArticleUpdateDTO;
+import com.example.blog.article.vo.ArticlePageVO;
+import com.example.blog.article.vo.ArticleSummaryVO;
+import com.example.blog.article.vo.ArticleVO;
+import com.example.blog.article.vo.PublishedArticleVO;
+import com.example.blog.common.exception.BusinessException;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+
+import java.util.List;
+
+/**
+ * 管理草稿和公开快照。每次写操作均校验当前版本，成功后版本号递增。
+ * 标识不存在或版本过期时抛出 {@link BusinessException}。
+ */
+public interface ArticleService {
+    /** 使用非空标题新建私有草稿并返回首个版本，正文允许留空。 */
+    ArticleVO createArticle(@NotNull @Valid ArticleCreateDTO dto);
+
+    /** 按文章标识和提交版本替换草稿并返回新版，不影响公开快照。 */
+    ArticleVO updateArticle(long id, @NotNull @Valid ArticleUpdateDTO dto);
+
+    /** 按标识和版本发布当前草稿并返回发布状态。空白正文抛出业务异常。 */
+    ArticleVO publishArticle(long id, long version);
+
+    /** 按标识和版本移除公开快照，返回保留的草稿。未发布时抛出业务异常。 */
+    ArticleVO unpublishArticle(long id, long version);
+
+    /** 按标识和版本永久删除草稿和对应快照。 */
+    void deleteArticle(long id, long version);
+
+    /** 按标识读取后台草稿及其发布状态。 */
+    ArticleVO getArticle(long id);
+
+    /** 返回后台文章列表，最近操作的文章排在最前。 */
+    List<ArticleSummaryVO> listArticles();
+
+    /** 按标识读取访客可见的快照。未发布与不存在均抛出文章不存在异常。 */
+    PublishedArticleVO getPublishedArticle(long id);
+
+    /**
+     * 查询已发布的文章，按最近发布时间倒序。非法分页参数抛出业务异常。
+     *
+     * @param keyword 标题子串，忽略大小写，空白或 null 表示全部
+     * @param page 页码，从 1 开始
+     * @param pageSize 每页条数，范围为 1 至 100
+     * @return 只包含已发布版本的分页结果
+     */
+    ArticlePageVO pagePublishedArticles(String keyword, int page, int pageSize);
+}

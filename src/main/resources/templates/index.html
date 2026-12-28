@@ -36,7 +36,7 @@
   <div class="empty" th:if="${posts.items.isEmpty()}">
     <img src="/bocchi-icon.svg" width="52" height="52" alt="">
     <h3 th:text="${query.isEmpty() ? '这里还没有文章' : '没有找到匹配的文章'}"></h3>
-    <a th:if="${query.isEmpty() && posts.page == 1}" class="btn" href="/admin/editor">写第一篇文章</a>
+    <a th:if="${owner && query.isEmpty() && posts.page == 1}" class="btn" href="/admin/editor">写第一篇文章</a>
     <a th:unless="${query.isEmpty() && posts.page == 1}" class="text-link" href="/">返回首页</a>
   </div>
   <nav th:replace="~{layout :: pager('/')}"></nav>

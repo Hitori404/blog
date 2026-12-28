@@ -88,6 +88,34 @@ class BlogHttpIT {
     }
 
     @Test
+    @DisplayName("访客访问空首页和关于页时不显示后台入口，网址参数不能开启管理权限")
+    void hideAdminLinksFromVisitors() throws Exception {
+        for (String path : List.of("/", "/about", "/?owner=true&admin=true")) {
+            mvc.perform(get(path)).andExpect(status().isOk())
+                    .andExpect(content().string(not(containsString("href=\"/admin"))))
+                    .andExpect(content().string(not(containsString("写文章"))))
+                    .andExpect(content().string(not(containsString("写第一篇文章"))));
+        }
+        mvc.perform(get("/admin").param("admin", "true")).andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("**/admin/login"));
+    }
+
+    @Test
+    @DisplayName("仅管理员在空首页看到管理和写作入口，搜索无结果时可返回首页")
+    void showWritingLinksOnlyToAdmins() throws Exception {
+        mvc.perform(get("/").with(user("reader").roles("READER"))).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("href=\"/admin"))));
+        mvc.perform(admin(get("/"))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("href=\"/admin\"")))
+                .andExpect(content().string(containsString("管理文章")))
+                .andExpect(content().string(containsString("href=\"/admin/editor\"")))
+                .andExpect(content().string(containsString("写第一篇文章")));
+        mvc.perform(admin(get("/search").param("q", "Java"))).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("写第一篇文章"))))
+                .andExpect(content().string(containsString("返回首页")));
+    }
+
+    @Test
     @DisplayName("草稿仅对管理员可见，发布后前台显示快照，后续草稿编辑不会泄露到公开页面")
     void publishAndRenderSnapshots() throws Exception {
         ArticleVO draft = createDraft();
@@ -120,6 +148,7 @@ class BlogHttpIT {
         for (String path : List.of("/", "/archive", "/search?q=java", detail)) {
             mvc.perform(get(path)).andExpect(status().isOk())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                    .andExpect(content().string(not(containsString("href=\"/admin"))))
                     .andExpect(content().string(not(containsString("<footer"))))
                     .andExpect(content().string(containsString(TITLE)))
                     .andExpect(content().string(not(containsString(PRIVATE_TITLE))));

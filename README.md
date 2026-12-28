@@ -1,4 +1,4 @@
-# 海风手记
+# Bocchi
 
 一个为单人写作设计的 Java 博客。访客可以免登录阅读已发布的文章，唯一的管理员是 `admin`。没有注册、邀请或在线重置密码的入口。
 
@@ -37,7 +37,7 @@
 | 变量 | 用途 |
 | --- | --- |
 | `BLOG_PORT` | 端口，默认 8080 |
-| `BLOG_NAME`、`BLOG_DESCRIPTION` | 站点名称和首页简介 |
+| `BLOG_NAME`、`BLOG_DESCRIPTION` | 站点名称和首页简介。默认名称 Bocchi 显示粉色手写签名，改名后显示自定义文字 |
 | `BLOG_ADMIN_HASH` | 受信任的外部 BCrypt 哈希，优先于本地密码文件 |
 | `BLOG_CODEX_EXECUTABLE` | Codex 原生程序的绝对路径，Windows 仅接受 .exe |
 | `BLOG_CODEX_TIMEOUT` | 每次等待上限，默认 90s，最长 10m |

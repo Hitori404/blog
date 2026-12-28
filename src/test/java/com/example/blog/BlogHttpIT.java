@@ -120,6 +120,7 @@ class BlogHttpIT {
         for (String path : List.of("/", "/archive", "/search?q=java", detail)) {
             mvc.perform(get(path)).andExpect(status().isOk())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                    .andExpect(content().string(not(containsString("<footer"))))
                     .andExpect(content().string(containsString(TITLE)))
                     .andExpect(content().string(not(containsString(PRIVATE_TITLE))));
         }
@@ -137,6 +138,7 @@ class BlogHttpIT {
         publish(createDraft());
         for (String path : List.of("/", "/about", "/admin/login")) {
             mvc.perform(get(path)).andExpect(status().isOk())
+                    .andExpect(content().string(not(containsString("<footer"))))
                     .andExpect(content().string(containsString("/images/hitori.png")));
         }
         mvc.perform(get("/images/hitori.png")).andExpect(status().isOk())

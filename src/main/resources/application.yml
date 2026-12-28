@@ -29,7 +29,7 @@ logging:
   pattern:
     level: "%5p [traceId=%X{traceId:-}]"
 blog:
-  name: ${BLOG_NAME:海风手记}
+  name: ${BLOG_NAME:Bocchi}
   description: ${BLOG_DESCRIPTION:记录代码、日常与偶尔的奇思妙想。}
   admin-hash: ${BLOG_ADMIN_HASH:}
   admin-file: ./data/admin.bcrypt

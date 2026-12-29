@@ -18,7 +18,17 @@ public enum ArticleErrorCode implements ErrorCode {
     /** 撤回时找不到发布快照。 */
     NOT_PUBLISHED(2004, "文章尚未发布", HttpStatus.CONFLICT),
     /** 页码或每页数量超出取值范围。 */
-    INVALID_PAGE(2005, "分页参数无效", HttpStatus.BAD_REQUEST);
+    INVALID_PAGE(2005, "分页参数无效", HttpStatus.BAD_REQUEST),
+    /** 分类已删除或标识无效。 */
+    CATEGORY_NOT_FOUND(2006, "分类不存在，请重新选择", HttpStatus.NOT_FOUND),
+    /** 同级分类名称重复。 */
+    DUPLICATE_CATEGORY(2007, "同一级已有此分类，请换个名称", HttpStatus.CONFLICT),
+    /** 移动分类会形成循环。 */
+    CATEGORY_CYCLE(2008, "不能移动到自己或自己的子分类下", HttpStatus.CONFLICT),
+    /** 不允许连带删除子分类。 */
+    CATEGORY_HAS_CHILDREN(2009, "请先移走或删除子分类", HttpStatus.CONFLICT),
+    /** 分类版本过期或文章的原归属已变化。 */
+    CATEGORY_CONFLICT(2010, "文章或分类已变更，请刷新后重试", HttpStatus.CONFLICT);
 
     private final int code;
     private final String message;

@@ -15,7 +15,7 @@ import org.mapstruct.ReportingPolicy;
 
 import java.util.List;
 
-/** 在请求、持久化对象和视图之间转换，外部输入仅可设置标题、摘要和正文。 */
+/** 在请求、持久化对象和视图之间转换，后台整理信息不进入发布快照。 */
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface ArticleConverter {
     /** 创建草稿时保留 Markdown 的换行与缩进。 */
@@ -23,6 +23,7 @@ public interface ArticleConverter {
     @Mapping(target = "title", source = "title")
     @Mapping(target = "summary", defaultValue = "")
     @Mapping(target = "content", defaultValue = "")
+    @Mapping(target = "categoryId", source = "categoryId")
     Article toEntity(ArticleCreateDTO dto);
 
     /** 完整替换草稿时将缺省正文和摘要清空，版本只能用于更新条件。 */

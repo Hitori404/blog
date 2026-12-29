@@ -1,42 +1,115 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{layout :: head('文章管理', ${_csrf})}"></head>
-<body>
-<header th:replace="~{layout :: siteNav('')}"></header>
-<main class="wrap dashboard">
-  <div class="section-head">
-    <h2><i data-icon="draft"></i>文章管理</h2>
+<body class="library">
+<header class="site-header">
+  <div class="wrap nav">
+    <a href="/" class="brand" aria-label="博客首页"><th:block th:replace="~{layout :: siteNameMark}"></th:block></a>
+    <strong>文章管理</strong>
     <div class="actions">
+      <a href="/" class="visit"><i data-icon="home"></i>查看博客</a>
+      <button id="theme" class="round" title="切换主题" aria-label="切换主题"><i data-icon="moon"></i><i data-icon="sun"></i></button>
       <form th:action="@{/admin/logout}" method="post"><button class="round" title="退出登录" aria-label="退出登录"><i data-icon="logout"></i></button></form>
-      <a href="/admin/editor" class="btn"><i data-icon="write"></i>写文章</a>
+      <a id="write" href="/admin/editor" class="btn"><i data-icon="write"></i>写文章</a>
     </div>
   </div>
-  <section class="panel">
-    <div class="switch" id="filters">
-      <button data-filter="all" aria-pressed="true">全部</button>
-      <button data-filter="draft" aria-pressed="false">草稿</button>
-      <button data-filter="public" aria-pressed="false">已发布</button>
+</header>
+<main class="wrap library-content">
+  <aside class="panel sidebar" aria-label="文章导航">
+    <button class="scope" data-scope="all" aria-pressed="true"><i data-icon="book"></i>全部文章<small></small></button>
+    <button class="scope" data-scope="stars"><i data-icon="star"></i>星标文章<small></small></button>
+    <button class="scope" data-scope=""><i data-icon="archive"></i>未分类<small></small></button>
+    <div class="between category-head">
+      <h2>文章分类</h2>
+      <button id="add-category" class="round" aria-label="新建分类" title="新建分类"><i data-icon="plus"></i></button>
     </div>
-    <div class="admin-row" th:each="post : ${drafts}" th:attr="data-id=${post.id},data-version=${post.version},data-kind=${post.published ? 'public':'draft'}">
-      <div>
-        <a th:href="@{/admin/editor(id=${post.id})}" class="row-title" th:text="${post.title}"></a>
+    <button class="new-folder" th:if="${categories.isEmpty()}"><i data-icon="folder"></i>新建第一个分类</button>
+    <ul id="tree">
+      <li th:each="item : ${categories}" th:attr="data-node=${item.id}">
+        <div class="branch">
+          <button class="expand" aria-expanded="true" th:aria-label="|展开或收起 ${item.name}|"><i data-icon="chevron"></i></button>
+          <button class="scope" th:attr="data-scope=${item.id}" th:title="${item.name}"><i data-icon="folder"></i><span th:text="${item.name}"></span><small></small></button>
+        </div>
+        <ul></ul>
+      </li>
+    </ul>
+  </aside>
+  <section class="panel documents">
+    <div class="between library-heading">
+      <div class="current">
+        <h1 id="scope-name">全部文章</h1>
+        <div class="actions" id="folder-actions" hidden>
+          <button id="add-child" class="round" aria-label="新建子分类" title="新建子分类"><i data-icon="plus"></i></button>
+          <button id="edit-category" class="round" aria-label="编辑分类" title="重命名或移动分类"><i data-icon="write"></i></button>
+          <button id="delete-category" class="round danger" aria-label="删除分类" title="删除分类"><i data-icon="trash"></i></button>
+        </div>
+      </div>
+      <label class="query"><i data-icon="search"></i><input type="search" id="query" placeholder="搜索标题或摘要" aria-label="搜索标题或摘要"></label>
+    </div>
+    <div class="list-controls">
+      <input type="checkbox" id="select-all" aria-label="全选当前结果" title="全选当前结果">
+      <div id="status-tabs">
+        <button data-filter="all" aria-pressed="true">全部</button>
+        <button data-filter="draft" aria-pressed="false">草稿</button>
+        <button data-filter="public" aria-pressed="false">已发布</button>
+        <button data-filter="modified" aria-pressed="false">有未发布修改</button>
+      </div>
+      <div id="selection" hidden>
+        <span></span>
+        <button class="text-link" id="batch-move"><i data-icon="move"></i>移动到</button>
+        <button id="clear-selection">取消选择</button>
+      </div>
+      <small id="result-count" role="status"></small>
+    </div>
+    <article class="admin-row" th:each="post : ${drafts}" draggable="true"
+             th:attr="data-id=${post.id},data-version=${post.version},data-kind=${post.published ? 'public':'draft'},
+                      data-modified=${post.modified},data-category=${post.categoryId},data-starred=${post.starred},data-summary=${post.summary}">
+      <input type="checkbox" class="pick" th:aria-label="|选择 ${post.title}|">
+      <div class="article-info">
+        <div class="row-heading">
+          <a th:href="@{/admin/editor(id=${post.id})}" class="row-title" th:text="${post.title}"></a>
+          <button class="round star" th:aria-pressed="${post.starred}" aria-label="星标"><i data-icon="star"></i></button>
+        </div>
         <div class="metadata">
-          <span th:classappend="${post.published ? 'success' : ''}" th:text="${post.published ? '已发布' : '草稿'}"></span>
-          <span th:if="${post.modified}">有未发布修改</span>
+          <span class="badge" th:classappend="${post.modified ? 'modified' : (post.published ? 'success' : 'draft')}"
+                th:text="${post.modified ? '有未发布修改' : (post.published ? '已发布' : '草稿')}"></span>
+          <button class="folder-link"><i data-icon="folder"></i><span>未分类</span></button>
           <time th:text="${#temporals.format(post.updatedAt, 'yyyy.MM.dd HH:mm')}"></time>
         </div>
       </div>
       <div class="actions">
-        <a th:if="${post.published}" class="round" th:href="@{/articles/{id}(id=${post.id})}" title="查看公开版本"><i data-icon="eye"></i></a>
         <a class="text-link" th:href="@{/admin/editor(id=${post.id})}">编辑</a>
-        <button data-action="unpublish" th:if="${post.published}">撤回</button>
-        <button data-action="delete" class="round danger" title="删除文章" aria-label="删除文章"><i data-icon="trash"></i></button>
+        <button class="round move" title="移动到分类" aria-label="移动到分类"><i data-icon="move"></i></button>
+        <details class="row-menu">
+          <summary class="round" title="更多操作" aria-label="更多操作"><i data-icon="more"></i></summary>
+          <div>
+            <a th:if="${post.published}" th:href="@{/articles/{id}(id=${post.id})}"><i data-icon="eye"></i>查看公开版本</a>
+            <button data-action="unpublish" th:if="${post.published}"><i data-icon="undo"></i>撤回</button>
+            <button data-action="delete" class="danger"><i data-icon="trash"></i>删除文章</button>
+          </div>
+        </details>
       </div>
+    </article>
+    <div class="empty" id="empty" th:hidden="${!drafts.isEmpty()}">
+      <i data-icon="draft"></i><p>这里还没有文章</p>
+      <button class="text-link" id="reset" hidden>清除筛选</button>
     </div>
-    <p class="empty" id="empty" th:hidden="${!drafts.isEmpty()}">这里还没有文章</p>
   </section>
 </main>
-<dialog id="confirm"><h3></h3><p></p><div class="actions"><button class="btn secondary dismiss">取消</button><button id="proceed" class="btn"></button></div></dialog>
+<dialog th:replace="~{admin/categories :: form}"></dialog>
+<dialog id="move-dialog" aria-labelledby="move-title">
+  <form>
+    <h3 id="move-title">移动文章</h3>
+    <label>移动到<select th:replace="~{admin/categories :: picker}"></select></label>
+    <p class="error" role="alert" hidden></p>
+    <div class="actions"><button type="button" class="btn secondary dismiss">取消</button><button class="btn" type="submit">确定移动</button></div>
+  </form>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h3 id="confirm-title"></h3><p></p>
+  <div class="actions"><button class="btn secondary dismiss">取消</button><button id="proceed" class="btn"></button></div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 <script defer src="/admin.js"></script>
+<script defer src="/dashboard.js"></script>
 </body></html>

@@ -15,7 +15,13 @@
   </div>
 </header>
 <main class="wrap studio">
-  <section class="panel sheet" th:attr="data-id=${article?.id},data-version=${article?.version}">
+  <section class="panel sheet" th:attr="data-id=${article?.id},data-version=${article?.version},data-category=${article?.categoryId}">
+    <div class="editor-category">
+      <i data-icon="folder"></i>
+      <select th:replace="~{admin/categories :: picker}"></select>
+      <button id="add-category" class="round" title="新建分类" aria-label="新建分类"><i data-icon="plus"></i></button>
+      <small id="category-hint" th:hidden="${article == null}">更改分类即时保存</small>
+    </div>
     <input id="title" aria-label="文章标题" placeholder="输入文章标题" maxlength="200" th:value="${article?.title}">
     <textarea id="summary" rows="2" aria-label="文章摘要" placeholder="添加摘要（选填）" maxlength="500" th:text="${article?.summary}"></textarea>
     <div class="tools">
@@ -55,6 +61,7 @@
     </div>
   </aside>
 </main>
+<dialog th:replace="~{admin/categories :: form}"></dialog>
 <div id="toast" role="status" hidden></div>
 <script defer src="/vendor/highlight.min.js"></script>
 <script defer src="/admin.js"></script>

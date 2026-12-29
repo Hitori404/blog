@@ -1,6 +1,7 @@
 package com.example.blog.article.service;
 
 import com.example.blog.article.dto.ArticleCreateDTO;
+import com.example.blog.article.dto.ArticleMoveDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.vo.ArticlePageVO;
 import com.example.blog.article.vo.ArticleSummaryVO;
@@ -13,12 +14,18 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 /**
- * 管理草稿和公开快照。每次写操作均校验当前版本，成功后版本号递增。
+ * 管理草稿和公开快照。内容及发布操作校验并递增版本，后台分类和星标独立更新。
  * 标识不存在或版本过期时抛出 {@link BusinessException}。
  */
 public interface ArticleService {
     /** 使用非空标题新建私有草稿并返回首个版本，正文允许留空。 */
     ArticleVO createArticle(@NotNull @Valid ArticleCreateDTO dto);
+
+    /** 同时移动一篇或多篇文章，原归属不符时整批回滚，不改变草稿版本及公开快照。 */
+    void moveArticles(@NotNull @Valid ArticleMoveDTO dto);
+
+    /** 设置指定文章的后台星标，不改变正文及修改时间。 */
+    void setStarred(long id, boolean starred);
 
     /** 按文章标识和提交版本替换草稿并返回新版，不影响公开快照。 */
     ArticleVO updateArticle(long id, @NotNull @Valid ArticleUpdateDTO dto);

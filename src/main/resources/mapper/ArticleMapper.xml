@@ -3,7 +3,7 @@
 <mapper namespace="com.example.blog.article.mapper.ArticleMapper">
     <!-- 按快照版本判断是否有未发布的保存记录，避免加载或比较两份正文。 -->
     <sql id="draftColumns">
-        a.id, a.title, a.summary, a.version, a.created_at, a.updated_at, p.published_at,
+        a.id, a.title, a.summary, a.version, a.created_at, a.updated_at, a.category_id, a.starred, p.published_at,
         (p.article_id IS NOT NULL) AS published,
         (p.article_id IS NOT NULL AND p.version &lt;&gt; a.version) AS modified
     </sql>
@@ -19,4 +19,13 @@
         FROM article a LEFT JOIN published_article p ON a.id = p.article_id
         ORDER BY a.updated_at DESC, a.id DESC
     </select>
+
+    <!-- 每篇都要匹配移动前的分类。只改归属，保留正文版本和时间，数量不符由服务回滚。 -->
+    <update id="moveArticles">
+        UPDATE article SET category_id = #{targetId,jdbcType=BIGINT}
+        WHERE
+        <foreach collection="articles" item="source" separator=" OR ">
+            (id = #{source.id} AND category_id IS NOT DISTINCT FROM #{source.categoryId,jdbcType=BIGINT})
+        </foreach>
+    </update>
 </mapper>

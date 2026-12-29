@@ -3,6 +3,7 @@ package com.example.blog.article.service.impl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.blog.article.convert.ArticleConverter;
 import com.example.blog.article.dto.ArticleCreateDTO;
+import com.example.blog.article.dto.ArticleMoveDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.entity.Article;
 import com.example.blog.article.entity.PublishedArticle;
@@ -10,6 +11,7 @@ import com.example.blog.article.enums.ArticleErrorCode;
 import com.example.blog.article.mapper.ArticleMapper;
 import com.example.blog.article.mapper.PublishedArticleMapper;
 import com.example.blog.article.service.ArticleService;
+import com.example.blog.article.service.CategoryService;
 import com.example.blog.article.vo.ArticlePageVO;
 import com.example.blog.article.vo.ArticleSummaryVO;
 import com.example.blog.article.vo.ArticleVO;
@@ -37,11 +39,13 @@ public class ArticleServiceImpl implements ArticleService {
     private final ArticleMapper articleMapper;
     private final PublishedArticleMapper publishedMapper;
     private final ArticleConverter converter;
+    private final CategoryService categoryService;
 
     /** {@inheritDoc} */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ArticleVO createArticle(ArticleCreateDTO dto) {
+        categoryService.lockCategory(dto.categoryId());
         Article draft = converter.toEntity(dto);
         LocalDateTime now = LocalDateTime.now();
         draft.setVersion(1L);
@@ -50,6 +54,29 @@ public class ArticleServiceImpl implements ArticleService {
         articleMapper.insert(draft);
         log.info("已创建文章草稿，articleId={}", draft.getId());
         return converter.toVO(requireDraft(draft.getId()));
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void moveArticles(ArticleMoveDTO dto) {
+        categoryService.lockCategory(dto.targetId());
+        int affected = articleMapper.moveArticles(dto.articles(), dto.targetId());
+        if (affected != dto.articles().size()) {
+            throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
+        }
+        log.info("已移动文章，数量={}，categoryId={}", affected, dto.targetId());
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void setStarred(long id, boolean starred) {
+        int affected = articleMapper.update(Wrappers.<Article>lambdaUpdate()
+                .eq(Article::getId, id).set(Article::getStarred, starred));
+        if (affected != 1) {
+            throw new BusinessException(ArticleErrorCode.ARTICLE_NOT_FOUND);
+        }
     }
 
     /** {@inheritDoc} */

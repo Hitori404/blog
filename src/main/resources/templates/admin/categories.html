@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<select th:fragment="picker" id="category" aria-label="文章分类">
+  <option value="">未分类</option>
+  <option th:each="item : ${categories}" th:value="${item.id}" th:text="${item.name}"
+          th:attr="data-parent=${item.parentId},data-version=${item.version}"></option>
+</select>
+<dialog th:fragment="form" id="category-dialog" aria-labelledby="category-title">
+  <form>
+    <h3 id="category-title">新建分类</h3>
+    <label>分类名称<input id="category-name" required maxlength="50" autofocus placeholder="输入分类名称"></label>
+    <label>上级分类<select id="category-parent"></select></label>
+    <p class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn secondary dismiss">取消</button>
+      <button class="btn" type="submit">创建</button>
+    </div>
+  </form>
+</dialog>
+</body></html>

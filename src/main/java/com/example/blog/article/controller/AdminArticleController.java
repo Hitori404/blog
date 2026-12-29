@@ -1,6 +1,8 @@
 package com.example.blog.article.controller;
 
 import com.example.blog.article.dto.ArticleCreateDTO;
+import com.example.blog.article.dto.ArticleMoveDTO;
+import com.example.blog.article.dto.ArticleStarDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.dto.ArticleVersionDTO;
 import com.example.blog.article.dto.PreviewDTO;
@@ -33,6 +35,20 @@ public class AdminArticleController {
     @ResponseStatus(HttpStatus.CREATED)
     public Result<ArticleVO> create(@Valid @RequestBody ArticleCreateDTO draft) {
         return Result.success(articleService.createArticle(draft));
+    }
+
+    /** 将选中的文章移到指定分类，原归属过期时整批返回 409。 */
+    @PutMapping("/articles/category")
+    public Result<Void> move(@Valid @RequestBody ArticleMoveDTO request) {
+        articleService.moveArticles(request);
+        return Result.success(null);
+    }
+
+    /** 设置文章的后台星标，重复设置相同状态时结果不变。 */
+    @PutMapping("/articles/{id}/star")
+    public Result<Void> star(@PathVariable long id, @Valid @RequestBody ArticleStarDTO request) {
+        articleService.setStarred(id, request.starred());
+        return Result.success(null);
     }
 
     /** 按版本完整更新指定草稿，返回最新草稿。 */

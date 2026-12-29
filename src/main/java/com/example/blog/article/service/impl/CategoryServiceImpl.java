@@ -1,0 +1,124 @@
+package com.example.blog.article.service.impl;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.example.blog.article.convert.CategoryConverter;
+import com.example.blog.article.dto.CategoryCreateDTO;
+import com.example.blog.article.dto.CategoryUpdateDTO;
+import com.example.blog.article.entity.Category;
+import com.example.blog.article.enums.ArticleErrorCode;
+import com.example.blog.article.mapper.CategoryMapper;
+import com.example.blog.article.service.CategoryService;
+import com.example.blog.article.vo.CategoryVO;
+import com.example.blog.common.exception.BusinessException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** 通过父节点行锁和分类版本保护后台目录，同级重名由数据库唯一约束仲裁。 */
+@Slf4j
+@Service
+@Validated
+@RequiredArgsConstructor
+public class CategoryServiceImpl implements CategoryService {
+    private final CategoryMapper categoryMapper;
+    private final CategoryConverter converter;
+
+    /** {@inheritDoc} */
+    @Override
+    public List<CategoryVO> listCategories() {
+        return converter.toVOList(categoryMapper.selectList(Wrappers.<Category>lambdaQuery()
+                .orderByAsc(Category::getName, Category::getId)));
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CategoryVO createCategory(CategoryCreateDTO dto) {
+        lockCategory(dto.parentId());
+        Category category = converter.toEntity(dto);
+        try {
+            categoryMapper.insert(category);
+        } catch (DuplicateKeyException ex) {
+            throw new BusinessException(ArticleErrorCode.DUPLICATE_CATEGORY, ex);
+        }
+        log.info("已创建文章分类，categoryId={}", category.getId());
+        return converter.toVO(category);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CategoryVO updateCategory(long id, CategoryUpdateDTO dto) {
+        Map<Long, Category> tree = new HashMap<>();
+        for (Category node : categoryMapper.lockTree()) {
+            tree.put(node.getId(), node);
+        }
+        Category current = requireCategory(tree, id);
+        if (!current.getVersion().equals(dto.version())) {
+            throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
+        }
+        // 在同一个加锁视图内逐级向上检查。只比较直接父节点会漏掉移动到孙节点的情形。
+        Long ancestor = dto.parentId();
+        while (ancestor != null) {
+            if (ancestor == id) {
+                throw new BusinessException(ArticleErrorCode.CATEGORY_CYCLE);
+            }
+            ancestor = requireCategory(tree, ancestor).getParentId();
+        }
+        try {
+            int affected = categoryMapper.update(Wrappers.<Category>lambdaUpdate()
+                    .eq(Category::getId, id).eq(Category::getVersion, dto.version())
+                    .set(Category::getName, dto.name()).set(Category::getParentId, dto.parentId())
+                    .set(Category::getVersion, dto.version() + 1));
+            if (affected != 1) {
+                throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
+            }
+        } catch (DuplicateKeyException ex) {
+            throw new BusinessException(ArticleErrorCode.DUPLICATE_CATEGORY, ex);
+        }
+        log.info("已更新文章分类，categoryId={}", id);
+        return converter.toVO(categoryMapper.selectById(id));
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteCategory(long id, long version) {
+        lockCategory(id);
+        if (categoryMapper.exists(Wrappers.<Category>lambdaQuery().eq(Category::getParentId, id))) {
+            throw new BusinessException(ArticleErrorCode.CATEGORY_HAS_CHILDREN);
+        }
+        // 数据库外键将此分类下的文章归属置空，正文版本、时间及发布快照均保持原值。
+        int affected = categoryMapper.delete(Wrappers.<Category>lambdaQuery()
+                .eq(Category::getId, id).eq(Category::getVersion, version));
+        if (affected != 1) {
+            throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
+        }
+        log.info("已删除文章分类，categoryId={}", id);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockCategory(Long id) {
+        if (id != null && categoryMapper.lockById(id) == null) {
+            throw new BusinessException(ArticleErrorCode.CATEGORY_NOT_FOUND);
+        }
+    }
+
+    private Category requireCategory(Map<Long, Category> tree, long id) {
+        Category category = tree.get(id);
+        if (category == null) {
+            throw new BusinessException(ArticleErrorCode.CATEGORY_NOT_FOUND);
+        }
+        return category;
+    }
+}

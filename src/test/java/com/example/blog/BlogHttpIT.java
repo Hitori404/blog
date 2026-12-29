@@ -51,6 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class BlogHttpIT {
     private static final String ARTICLES = "/api/admin/articles";
+    private static final String CATEGORIES = "/api/admin/categories";
     private static final String POLISH = "/api/admin/codex/polish";
     private static final String BODY = "**有序队列**\n\n<script>alert(42)</script>\n\n[危险](javascript:alert)";
     private static final String TITLE = "Java 并发随记";
@@ -278,7 +279,7 @@ class BlogHttpIT {
     @Test
     @DisplayName("匿名、权限不足或缺少 CSRF 的用户无法写入文章、请求预览或调用 Codex")
     void rejectUnauthorizedRequests() throws Exception {
-        for (String path : List.of(ARTICLES, "/api/admin/preview", POLISH)) {
+        for (String path : List.of(ARTICLES, CATEGORIES, "/api/admin/preview", POLISH)) {
             String body = "{\"title\":\"测试\",\"content\":\"受保护内容\"}";
             mvc.perform(post(path).with(anonymous()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value(1002));
@@ -308,6 +309,100 @@ class BlogHttpIT {
         write(post(POLISH), request).andExpect(status().isOk()).andExpect(jsonPath("$.data").value("润色建议"));
         mvc.perform(admin(get("/admin"))).andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("标题甲"))));
+    }
+
+    @Test
+    @DisplayName("分类仅出现在管理页，星标和批量移动不影响版本或公开内容")
+    void organizeArticlesPrivately() throws Exception {
+        long root = createCategory("内部笔记", null);
+        long child = createCategory("  <开发>  ", root);
+        ArticleVO first = publish(createDraft());
+        ArticleVO second = readArticle(writeJson(post(ARTICLES),
+                "{\"title\":\"子目录草稿\",\"categoryId\":" + child + "}").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.categoryId").value(child)));
+        writeJson(put(ARTICLES + "/{id}/star", first.id()), "{\"starred\":true}").andExpect(status().isOk());
+        String move = """
+                {"articles":[{"id":%d,"categoryId":null},{"id":%d,"categoryId":%d}],"targetId":%d}
+                """.formatted(first.id(), second.id(), child, root);
+        writeJson(put(ARTICLES + "/category"), move).andExpect(status().isOk());
+        writeJson(put(ARTICLES + "/category"), move).andExpect(status().isConflict());
+
+        mvc.perform(admin(get("/admin"))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("内部笔记")))
+                .andExpect(content().string(containsString("&lt;开发&gt;")))
+                .andExpect(content().string(containsString("data-starred=\"true\"")))
+                .andExpect(content().string(containsString("data-category=\"" + root + "\"")));
+        mvc.perform(admin(get("/admin/editor").param("id", Long.toString(first.id()))))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("内部笔记")))
+                .andExpect(content().string(containsString("data-category=\"" + root + "\"")));
+        for (String path : List.of("/", "/archive", "/search?q=java", "/articles/" + first.id())) {
+            assertVisitorView(path);
+            mvc.perform(get(path)).andExpect(content().string(not(containsString("内部笔记"))))
+                    .andExpect(content().string(not(containsString("子目录草稿"))));
+        }
+        write(put(ARTICLES + "/{id}", first.id()), new ArticleUpdateDTO(TITLE, "", BODY, first.version()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.categoryId").value(root))
+                .andExpect(jsonPath("$.data.starred").value(true));
+    }
+
+    @Test
+    @DisplayName("同级分类名称唯一，允许跨级重名，编辑时拒绝成环和旧版本，删除叶子保留文章")
+    void manageCategoryTree() throws Exception {
+        long root = createCategory("项目", null);
+        long child = createCategory("项目", root);
+        writeJson(post(CATEGORIES), "{\"name\":\" 项目 \"}").andExpect(status().isConflict());
+        writeJson(post(CATEGORIES), "{\"name\":\"项目\",\"parentId\":" + root + "}")
+                .andExpect(status().isConflict());
+        writeJson(put(CATEGORIES + "/{id}", root),
+                "{\"name\":\"项目\",\"parentId\":" + child + ",\"version\":1}").andExpect(status().isConflict());
+        writeJson(delete(CATEGORIES + "/{id}?version=1", root), "{}").andExpect(status().isConflict());
+        String changes = "{\"name\":\"新分类\",\"parentId\":null,\"version\":1}";
+        writeJson(put(CATEGORIES + "/{id}", child), changes).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(2)).andExpect(jsonPath("$.data.name").value("新分类"))
+                .andExpect(jsonPath("$.data.parentId").value(nullValue()));
+        writeJson(put(CATEGORIES + "/{id}", child), changes).andExpect(status().isConflict());
+        writeJson(delete(CATEGORIES + "/{id}?version=1", child), "{}").andExpect(status().isConflict());
+        ArticleVO draft = readArticle(writeJson(post(ARTICLES),
+                "{\"title\":\"会保留的文章\",\"content\":\"正文\",\"categoryId\":" + child + "}"));
+        writeJson(delete(CATEGORIES + "/{id}?version=2", child), "{}").andExpect(status().isOk());
+        write(post(ARTICLES + "/{id}/publish", draft.id()), new ArticleVersionDTO(draft.version()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.categoryId").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("无效分类、空列表、无目标的移动和未授权操作不会写入后台")
+    void rejectInvalidOrganization() throws Exception {
+        for (String name : List.of("　 ", "文".repeat(51))) {
+            writeJson(post(CATEGORIES), "{\"name\":\"" + name + "\"}").andExpect(status().isBadRequest());
+        }
+        writeJson(post(CATEGORIES), "{\"name\":\"分类\",\"parentId\":99999}").andExpect(status().isNotFound());
+        writeJson(post(ARTICLES), "{\"title\":\"错误分类\",\"categoryId\":99999}").andExpect(status().isNotFound());
+        writeJson(put(ARTICLES + "/category"), "{\"articles\":[],\"targetId\":null}")
+                .andExpect(status().isBadRequest());
+        writeJson(put(ARTICLES + "/category"), "{\"articles\":[{\"id\":1,\"categoryId\":null}]}")
+                .andExpect(status().isBadRequest());
+        writeJson(put(ARTICLES + "/category"), "{\"articles\":[{\"id\":1,\"categoryId\":null}],\"targetId\":1.5}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(1001));
+        writeJson(put(ARTICLES + "/1/star"), "{}").andExpect(status().isBadRequest());
+        writeJson(put(ARTICLES + "/1/star"), "{\"starred\":-5}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(1001));
+        for (String path : List.of(CATEGORIES + "/1", ARTICLES + "/category", ARTICLES + "/1/star")) {
+            mvc.perform(put(path).with(anonymous()).with(csrf())).andExpect(status().isUnauthorized());
+            mvc.perform(put(path).with(user("reader").roles("READER")).with(csrf())).andExpect(status().isForbidden());
+            mvc.perform(admin(put(path))).andExpect(status().isForbidden());
+        }
+    }
+
+    private long createCategory(String name, Long parentId) throws Exception {
+        String payload = "{\"name\":\"" + name + "\",\"parentId\":" + parentId + "}";
+        byte[] result = writeJson(post(CATEGORIES), payload).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data.version").value(1))
+                .andReturn().getResponse().getContentAsByteArray();
+        return json.readTree(result).path("data").required("id").longValue();
+    }
+
+    private ResultActions writeJson(MockHttpServletRequestBuilder request, String payload) throws Exception {
+        return mvc.perform(admin(request).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(payload));
     }
 
     private ArticleVO createDraft() throws Exception {

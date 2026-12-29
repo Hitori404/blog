@@ -2,6 +2,7 @@ package com.example.blog.article.controller;
 
 import com.example.blog.article.Markdown;
 import com.example.blog.article.service.ArticleService;
+import com.example.blog.article.service.CategoryService;
 import com.example.blog.article.vo.PublishedArticleVO;
 import com.example.blog.common.exception.BusinessException;
 import com.example.blog.config.Administrator;
@@ -25,6 +26,7 @@ import java.security.Principal;
 @RequiredArgsConstructor
 class BlogController {
     private final ArticleService articleService;
+    private final CategoryService categoryService;
     private final Administrator administrator;
     private final Markdown markdown;
 
@@ -78,12 +80,14 @@ class BlogController {
 
     @GetMapping("/admin")
     String dashboard(Model model) {
+        model.addAttribute("categories", categoryService.listCategories());
         model.addAttribute("drafts", articleService.listArticles());
         return "admin/dashboard";
     }
 
     @GetMapping("/admin/editor")
     String editor(@RequestParam(required = false) Long id, Model model) {
+        model.addAttribute("categories", categoryService.listCategories());
         model.addAttribute("article", id == null ? null : articleService.getArticle(id));
         return "admin/editor";
     }

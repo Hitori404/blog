@@ -10,6 +10,7 @@ const publish = select('#publish');
 const preview = select('#preview');
 const panes = select('.panes');
 const live = select('#live');
+const addCategory = select('#add-category');
 const aiButtons = [...document.querySelectorAll('[data-ai]')];
 const selectionButton = select('[data-ai=selection]');
 let id = sheet.dataset.id;
@@ -19,6 +20,50 @@ let saving = false;
 let generating = false;
 let previewTimer;
 let revision = 0;
+
+function displayCategory(key) {
+    // 其他窗口新建分类并移动文章后，本页可能还没有对应选项。保留服务端归属，避免误显示为未分类。
+    if (key && !categories.has(key) && ![...categoryPicker.options].some(option => option.value === key)) {
+        const missing = new Option('分类已变化，请刷新', key);
+        missing.disabled = true;
+        categoryPicker.add(missing);
+    }
+    categoryPicker.value = key;
+}
+const requestedCategory = new URLSearchParams(location.search).get('category');
+if (id) displayCategory(sheet.dataset.category || '');
+else if (categories.has(requestedCategory)) categoryPicker.value = requestedCategory;
+
+function lockSaving(locked) {
+    saving = locked;
+    save.disabled = publish.disabled = categoryPicker.disabled = addCategory.disabled = locked;
+}
+
+async function chooseCategory(category) {
+    categoryPicker.value = category;
+    if (!id) {
+        dirty = true;
+        state.textContent = '尚未保存';
+        return;
+    }
+    lockSaving(true);
+    try {
+        await moveArticles([sheet.dataset], category);
+        sheet.dataset.category = category;
+        toast('文章分类已更新');
+    } catch (error) {
+        displayCategory(sheet.dataset.category || '');
+        toast(error.message);
+    } finally {
+        lockSaving(false);
+    }
+}
+
+categoryPicker.onchange = () => chooseCategory(categoryPicker.value);
+addCategory.onclick = () => openCategoryForm('', null, key => {
+    fillPicker(categoryPicker, '未分类');
+    return chooseCategory(key);
+});
 
 function refreshCount() {
     select('#count').textContent = content.value.replace(/\s/g, '').length + ' 字';
@@ -48,6 +93,10 @@ document.addEventListener('keydown', event => {
 
 function showSaved(article) {
     id = article.id;
+    sheet.dataset.id = id;
+    sheet.dataset.category = String(article.categoryId || '');
+    displayCategory(sheet.dataset.category);
+    select('#category-hint').hidden = false;
     version = article.version;
     history.replaceState(null, '', '/admin/editor?id=' + id);
     titleField.value = article.title;
@@ -65,13 +114,13 @@ async function persist(makePublic) {
         return toast('请先填写文章标题');
     }
     if (makePublic && !content.value.trim()) return toast('发布前请填写正文');
-    saving = true;
-    save.disabled = publish.disabled = true;
+    lockSaving(true);
     fields.forEach(field => field.readOnly = true);
     try {
         if (dirty || !id) {
             const body = {title: titleField.value, summary: summary.value, content: content.value};
             if (id) body.version = version;
+            else body.categoryId = Number(categoryPicker.value) || null;
             showSaved(await api(id ? 'articles/' + id : 'articles', body, id ? 'PUT' : 'POST'));
         }
         if (makePublic) showSaved(await api('articles/' + id + '/publish', {version}));
@@ -79,9 +128,8 @@ async function persist(makePublic) {
     } catch (error) {
         toast(error.message);
     } finally {
-        saving = false;
+        lockSaving(false);
         fields.forEach(field => field.readOnly = false);
-        save.disabled = publish.disabled = false;
     }
 }
 save.onclick = () => persist(false);

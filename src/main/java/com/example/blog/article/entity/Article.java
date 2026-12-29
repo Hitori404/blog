@@ -36,6 +36,12 @@ public class Article {
     /** 最近保存、发布或撤回时间。 */
     private LocalDateTime updatedAt;
 
+    /** 仅在后台展示的分类，null 表示未分类。 */
+    private Long categoryId;
+
+    /** 后台星标，局部更新时 null 表示保留原值。 */
+    private Boolean starred;
+
     /** 公开快照的发布时间，未发布时为 null。 */
     @TableField(exist = false)
     private LocalDateTime publishedAt;

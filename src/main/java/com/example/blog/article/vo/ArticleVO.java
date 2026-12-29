@@ -15,6 +15,8 @@ import java.time.LocalDateTime;
  * @param publishedAt 最近一次发布时间，无快照时为 null
  * @param published 是否有公开快照
  * @param modified 是否在发布后保存了新版本，未发布时为 false
+ * @param categoryId 所属后台分类，未分类时为 null
+ * @param starred 是否已加星标
  */
 public record ArticleVO(
         long id,
@@ -26,5 +28,7 @@ public record ArticleVO(
         LocalDateTime updatedAt,
         LocalDateTime publishedAt,
         boolean published,
-        boolean modified) {
+        boolean modified,
+        Long categoryId,
+        boolean starred) {
 }

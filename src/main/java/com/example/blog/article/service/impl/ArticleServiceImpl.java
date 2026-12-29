@@ -1,6 +1,8 @@
 package com.example.blog.article.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.example.blog.article.TitleSearchPattern;
+import com.example.blog.article.cache.ArticleCache;
 import com.example.blog.article.convert.ArticleConverter;
 import com.example.blog.article.dto.ArticleCreateDTO;
 import com.example.blog.article.dto.ArticleMoveDTO;
@@ -9,6 +11,7 @@ import com.example.blog.article.entity.Article;
 import com.example.blog.article.entity.PublishedArticle;
 import com.example.blog.article.enums.ArticleErrorCode;
 import com.example.blog.article.mapper.ArticleMapper;
+import com.example.blog.article.mapper.PublicationCursor;
 import com.example.blog.article.mapper.PublishedArticleMapper;
 import com.example.blog.article.service.ArticleService;
 import com.example.blog.article.service.CategoryService;
@@ -26,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 
 /** 以草稿版本控制同一篇文章的并发修改，公开快照只在发布事务内更新。 */
@@ -35,11 +39,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ArticleServiceImpl implements ArticleService {
     private static final int MAX_PAGE_SIZE = 100;
+    private static final int MOVE_BATCH_SIZE = 200;
 
     private final ArticleMapper articleMapper;
     private final PublishedArticleMapper publishedMapper;
     private final ArticleConverter converter;
     private final CategoryService categoryService;
+    private final ArticleCache articleCache;
 
     /** {@inheritDoc} */
     @Override
@@ -52,6 +58,7 @@ public class ArticleServiceImpl implements ArticleService {
         draft.setCreatedAt(now);
         draft.setUpdatedAt(now);
         articleMapper.insert(draft);
+        articleCache.countsChanged();
         log.info("已创建文章草稿，articleId={}", draft.getId());
         return converter.toVO(requireDraft(draft.getId()));
     }
@@ -61,11 +68,22 @@ public class ArticleServiceImpl implements ArticleService {
     @Transactional(rollbackFor = Exception.class)
     public void moveArticles(ArticleMoveDTO dto) {
         categoryService.lockCategory(dto.targetId());
-        int affected = articleMapper.moveArticles(dto.articles(), dto.targetId());
-        if (affected != dto.articles().size()) {
-            throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
+        List<ArticleMoveDTO.Source> sources = dto.articles().stream()
+                .sorted(Comparator.comparingLong(ArticleMoveDTO.Source::id)).toList();
+        // 分批前检查重复标识，防止同一文章在两批内被重复计数。任意一批冲突时整个事务回滚。
+        for (int i = 1; i < sources.size(); i++) {
+            if (sources.get(i).id().equals(sources.get(i - 1).id())) {
+                throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
+            }
         }
-        log.info("已移动文章，数量={}，categoryId={}", affected, dto.targetId());
+        for (int start = 0; start < sources.size(); start += MOVE_BATCH_SIZE) {
+            List<ArticleMoveDTO.Source> batch = sources.subList(start, Math.min(start + MOVE_BATCH_SIZE, sources.size()));
+            if (articleMapper.moveArticles(batch, dto.targetId()) != batch.size()) {
+                throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
+            }
+        }
+        articleCache.countsChanged();
+        log.info("已移动文章，数量={}，categoryId={}", sources.size(), dto.targetId());
     }
 
     /** {@inheritDoc} */
@@ -77,6 +95,7 @@ public class ArticleServiceImpl implements ArticleService {
         if (affected != 1) {
             throw new BusinessException(ArticleErrorCode.ARTICLE_NOT_FOUND);
         }
+        articleCache.countsChanged();
     }
 
     /** {@inheritDoc} */
@@ -102,6 +121,7 @@ public class ArticleServiceImpl implements ArticleService {
         if (affected != 1) {
             throw new BusinessException(ArticleErrorCode.VERSION_CONFLICT);
         }
+        articleCache.publicationChanged(id);
         log.info("已发布文章，articleId={}，version={}", id, draft.getVersion());
         return converter.toVO(requireDraft(id));
     }
@@ -114,6 +134,7 @@ public class ArticleServiceImpl implements ArticleService {
         if (publishedMapper.deleteById(id) != 1) {
             throw new BusinessException(ArticleErrorCode.NOT_PUBLISHED);
         }
+        articleCache.publicationChanged(id);
         log.info("已撤回文章，articleId={}", id);
         return converter.toVO(requireDraft(id));
     }
@@ -126,6 +147,8 @@ public class ArticleServiceImpl implements ArticleService {
         int affected = articleMapper.delete(Wrappers.<Article>lambdaQuery()
                 .eq(Article::getId, id).eq(Article::getVersion, version));
         checkAffectedRows(id, affected);
+        articleCache.publicationChanged(id);
+        articleCache.countsChanged();
         log.info("已删除文章，articleId={}", id);
     }
 
@@ -155,17 +178,48 @@ public class ArticleServiceImpl implements ArticleService {
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ArticlePageVO pagePublishedArticles(String keyword, int page, int pageSize) {
+        return pagePublishedArticles(keyword, page, pageSize, null);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ArticlePageVO pagePublishedArticles(String keyword, int page, int pageSize, String cursor) {
         if (page < 1 || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
             throw new BusinessException(ArticleErrorCode.INVALID_PAGE);
         }
         String term = keyword == null ? "" : keyword.strip();
-        long total = publishedMapper.countByTitle(term);
+        String pattern = TitleSearchPattern.containsLiteral(term);
+        if (pattern == null) {
+            return articleCache.page(page, pageSize, cursor != null, () -> publishedMapper.countByTitle(null),
+                    total -> loadPage(term, page, pageSize, cursor, total));
+        }
+        return loadPage(term, page, pageSize, cursor, publishedMapper.countByTitle(pattern));
+    }
+
+    private ArticlePageVO loadPage(String term, int page, int pageSize, String cursor, long total) {
+        String pattern = TitleSearchPattern.containsLiteral(term);
         int totalPages = Math.toIntExact(Math.ceilDiv(total, pageSize));
         long offset = (long) (page - 1) * pageSize;
-        List<PublishedArticleSummaryVO> items = offset >= total
-                ? List.of()
-                : converter.toPublishedSummaryVOList(publishedMapper.pageByTitle(term, offset, pageSize));
-        return new ArticlePageVO(items, total, page, pageSize, totalPages);
+        if (offset >= total) {
+            return new ArticlePageVO(List.of(), total, page, pageSize, totalPages);
+        }
+        PublicationCursor boundary = PublicationCursor.decode(cursor, term, page, pageSize);
+        List<PublishedArticle> rows = publishedMapper.pageByTitle(pattern, offset, pageSize, boundary);
+        if (boundary != null && rows.isEmpty()) {
+            // 旧链接对应的快照已撤回或重新发布时，仍可按当前有效页码访问。
+            rows = publishedMapper.pageByTitle(pattern, offset, pageSize, null);
+        } else if (boundary != null && boundary.previous()) {
+            // 先升序取得最靠近边界的前一页，再恢复所有公开页面的倒序展示。
+            rows = rows.reversed();
+        }
+        List<PublishedArticleSummaryVO> items = converter.toPublishedSummaryVOList(rows);
+        if (items.isEmpty()) {
+            return new ArticlePageVO(items, total, page, pageSize, totalPages);
+        }
+        String previous = page > 1 ? PublicationCursor.encode(items.getFirst(), true, term, page - 1, pageSize) : null;
+        String next = page < totalPages ? PublicationCursor.encode(items.getLast(), false, term, page + 1, pageSize) : null;
+        return new ArticlePageVO(items, total, page, pageSize, totalPages, previous, next);
     }
 
     /** 一条条件更新同时检查并递增版本。本事务结束前，其他写入无法越过这次检查。 */

@@ -12,12 +12,21 @@ server:
     include-stacktrace: never
 spring:
   datasource:
-    url: jdbc:h2:file:./data/blog;DB_CLOSE_ON_EXIT=FALSE
-    username: sa
-    password: ""
+    url: ${BLOG_DB_URL:jdbc:postgresql://127.0.0.1:5432/blog}
+    username: ${BLOG_DB_USERNAME:blog}
+    password: ${BLOG_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 3
+      connection-timeout: 3000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+  flyway:
+    enabled: true
+    clean-disabled: true
   sql:
     init:
-      mode: always
+      mode: never
   mvc:
     log-request-details: false
   thymeleaf:

@@ -1,14 +1,17 @@
 'use strict';
 
-document.querySelectorAll('i[data-icon]').forEach(node => {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    const use = document.createElementNS(svg.namespaceURI, 'use');
-    use.setAttribute('href', '/icons.svg#' + node.dataset.icon);
-    svg.setAttribute('class', 'icon ' + node.dataset.icon);
-    svg.setAttribute('aria-hidden', 'true');
-    svg.append(use);
-    node.replaceWith(svg);
-});
+function renderIcons(container) {
+    container.querySelectorAll('i[data-icon]').forEach(node => {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const use = document.createElementNS(svg.namespaceURI, 'use');
+        use.setAttribute('href', '/icons.svg#' + node.dataset.icon);
+        svg.setAttribute('class', 'icon ' + node.dataset.icon);
+        svg.setAttribute('aria-hidden', 'true');
+        svg.append(use);
+        node.replaceWith(svg);
+    });
+}
+renderIcons(document);
 
 document.querySelector('#theme')?.addEventListener('click', () => {
     const root = document.documentElement;

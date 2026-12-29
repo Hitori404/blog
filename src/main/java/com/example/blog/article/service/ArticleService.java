@@ -57,4 +57,16 @@ public interface ArticleService {
      * @return 只包含已发布版本的分页结果
      */
     ArticlePageVO pagePublishedArticles(String keyword, int page, int pageSize);
+
+    /**
+     * 使用可选排序边界向前或向后翻页，缺失或失效时按原页码定位。
+     *
+     * @param keyword 发布标题子串，空白或 null 表示全部
+     * @param page 目标页码，从 1 开始
+     * @param pageSize 每页条数，范围为 1 至 100
+     * @param cursor 上一页或下一页链接携带的游标，可为空
+     * @return 同一数据库快照内的公开文章及总数
+     * @throws BusinessException 页码或每页条数非法
+     */
+    ArticlePageVO pagePublishedArticles(String keyword, int page, int pageSize, String cursor);
 }

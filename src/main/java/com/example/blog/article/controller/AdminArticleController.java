@@ -1,19 +1,24 @@
 package com.example.blog.article.controller;
 
+import com.example.blog.article.Markdown;
 import com.example.blog.article.dto.ArticleCreateDTO;
 import com.example.blog.article.dto.ArticleMoveDTO;
 import com.example.blog.article.dto.ArticleStarDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.dto.ArticleVersionDTO;
+import com.example.blog.article.dto.DashboardQueryDTO;
 import com.example.blog.article.dto.PreviewDTO;
 import com.example.blog.article.service.ArticleService;
+import com.example.blog.article.service.DashboardService;
 import com.example.blog.article.vo.ArticleVO;
-import com.example.blog.article.Markdown;
+import com.example.blog.article.vo.DashboardSelectionVO;
 import com.example.blog.common.result.Result;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -22,13 +27,22 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 管理文章的写入接口。版本不匹配返回 409，目标不存在返回 404。 */
+import java.util.List;
+
+/** 后台文章操作与批量选择。版本不匹配返回 409，目标不存在返回 404。 */
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
 public class AdminArticleController {
     private final ArticleService articleService;
+    private final DashboardService dashboardService;
     private final Markdown markdown;
+
+    /** 全选时跨页读取所有命中项的标识和原分类，供批量移动进行冲突校验。 */
+    @GetMapping("/articles/selection")
+    public Result<List<DashboardSelectionVO>> selection(@Valid @ModelAttribute DashboardQueryDTO query) {
+        return Result.success(dashboardService.listSelection(query));
+    }
 
     /** 保存带标题的新草稿，返回标识及初始版本。 */
     @PostMapping("/articles")

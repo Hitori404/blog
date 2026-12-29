@@ -20,6 +20,61 @@
         ORDER BY a.updated_at DESC, a.id DESC
     </select>
 
+    <!-- 状态、子分类和字面搜索必须在分页之前过滤；全选也使用同一组条件。 -->
+    <sql id="dashboardWhere">
+        <where>
+            <choose>
+                <when test="filter.scope == 'stars'">AND a.starred = TRUE</when>
+                <when test="filter.scope == 'unclassified'">AND a.category_id IS NULL</when>
+                <when test="!filter.categoryIds.isEmpty()">
+                    AND a.category_id IN
+                    <foreach collection="filter.categoryIds" item="id" open="(" separator="," close=")">
+                        #{id}
+                    </foreach>
+                </when>
+            </choose>
+            <choose>
+                <when test="filter.status == 'draft'">AND p.article_id IS NULL</when>
+                <when test="filter.status == 'public'">AND p.article_id IS NOT NULL</when>
+                <when test="filter.status == 'modified'">AND p.version &lt;&gt; a.version</when>
+            </choose>
+            <if test="filter.pattern != null">
+                AND (a.title ILIKE #{filter.pattern} ESCAPE '!' OR a.summary ILIKE #{filter.pattern} ESCAPE '!')
+            </if>
+        </where>
+    </sql>
+
+    <!-- 未按发布状态过滤时，计数和全选均不需要读取快照。 -->
+    <sql id="dashboardSource">
+        FROM article a
+        <if test="filter.status != 'all'">
+            LEFT JOIN published_article p ON a.id = p.article_id
+        </if>
+        <include refid="dashboardWhere"/>
+    </sql>
+
+    <select id="countDashboard" resultType="long">
+        SELECT COUNT(*) <include refid="dashboardSource"/>
+    </select>
+
+    <select id="pageDashboard" resultType="com.example.blog.article.entity.Article">
+        SELECT <include refid="draftColumns"/>
+        FROM article a LEFT JOIN published_article p ON a.id = p.article_id
+        <include refid="dashboardWhere"/>
+        ORDER BY a.updated_at DESC, a.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="listSelection" resultType="com.example.blog.article.vo.DashboardSelectionVO">
+        SELECT a.id, a.category_id <include refid="dashboardSource"/>
+        ORDER BY a.updated_at DESC, a.id DESC
+    </select>
+
+    <select id="countByCategory" resultType="com.example.blog.article.mapper.DashboardGroup">
+        SELECT category_id, COUNT(*) AS total, COUNT(*) FILTER (WHERE starred) AS starred
+        FROM article GROUP BY category_id
+    </select>
+
     <!-- 每篇都要匹配移动前的分类。只改归属，保留正文版本和时间，数量不符由服务回滚。 -->
     <update id="moveArticles">
         UPDATE article SET category_id = #{targetId,jdbcType=BIGINT}

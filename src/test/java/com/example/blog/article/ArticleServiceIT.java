@@ -9,12 +9,14 @@ import com.example.blog.article.vo.ArticleSummaryVO;
 import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.article.vo.PublishedArticleVO;
 import com.example.blog.common.exception.BusinessException;
+import com.example.blog.support.PostgresTestDatabase;
 import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
@@ -26,8 +28,9 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 使用独立 H2 数据库验证真实 SQL、事务提交及不同编辑窗口的并发操作。 */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:article_test;DB_CLOSE_DELAY=-1")
+/** 使用独立 PostgreSQL 验证真实 SQL、事务提交及不同编辑窗口的并发操作。 */
+@SpringBootTest(properties = {"spring.flyway.enabled=true", "spring.sql.init.mode=never"})
+@Import(PostgresTestDatabase.class)
 class ArticleServiceIT {
 
     private final ArticleService service;

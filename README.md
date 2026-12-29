@@ -2,6 +2,12 @@
 
 一个为单人写作设计的 Java 博客。公开页面始终显示访客视图，即使管理员已登录，也只展示已发布的内容。写作和编辑请直接访问 `/admin`，建议将此地址加入书签。唯一的管理员账号是 `admin`，没有注册、邀请或在线重置密码的入口。
 
+## PostgreSQL 与首次启动
+
+默认使用 PostgreSQL 16 和 Flyway。**已有 H2 数据的站点先按[迁移和回退指南](docs/postgresql-migration.md)完成导入和校验**，直接启动新版不会自动导入 `data/blog.mv.db`。请使用独立数据库，保持服务端和应用原有的本地时区。
+
+新安装请先准备 UTF-8 空库和专用账号，确认数据库可用 `pg_trgm` 扩展。配置下方数据库环境变量，在具备建表权限的账号下首次启动，或单独执行迁移工具的 `init` 命令。若将建表账号与应用账号分开，升级时先用建表账号执行 `init`，再为应用账号赋予业务表读写和序列使用权限，配置 `SPRING_FLYWAY_ENABLED=false` 启动应用。
+
 ## Windows 本机使用
 
 1. 安装 JDK 21。双击 `start-blog.cmd`，在浏览器打开 [首页](http://127.0.0.1:8080/)。运行目录包含 `target/blog.jar` 时会直接启动，源码目录首次缺少 JAR 时会先用 Maven Wrapper 构建。
@@ -9,7 +15,7 @@
 3. 使用账号 `admin` 和刚设置的密码登录。点击「写文章」开始写作。
 4. 双击 `stop-blog.cmd` 停止这份目录里的博客。也可以在运行窗口按 Ctrl+C。备份或升级前，请等进程退出。
 
-脚本在首次创建数据库时附带三篇本机示例文章，可在后台编辑、撤回或删除。已有数据库不会重新导入示例。想从空站开始，可首次直接运行 `java -jar target/blog.jar`，此时用 Ctrl+C 停止。
+启动脚本默认不导入示例。仅需在独立的空白演示库试用时可显式运行 `java -jar target/blog.jar --blog.examples=true`，用 Ctrl+C 停止。
 
 应用只监听 `127.0.0.1`。在本机无痕窗口验证访客视角。互联网和局域网里的其他设备无法直接访问此地址。
 
@@ -19,6 +25,7 @@
 - 每篇文章归入一个分类。已有文章升级后默认在「未分类」。可把文章拖到左侧分类，也可勾选多篇后点「移动到」。若其中一篇已在其他窗口移动，整批操作会取消。
 - 在选中的分类下点「写文章」会自动带入分类。新文章首次保存时写入归属，已有文章切换分类后立即生效。删除分类前需先移走或删除子分类，其中的文章会保留并回到「未分类」。
 - 点击标题旁的星星收藏文章。在当前分类或「星标文章」里，按标题、摘要搜索并按发布状态筛选。「有未发布修改」只列出发布后又保存过草稿的文章。
+- 管理列表默认每页 30 篇，可选 50 或 100 篇。翻页保留勾选，修改筛选条件会清空选择。「全选当前结果」覆盖所有匹配页，移动时核对选中时的分类，任何一篇冲突都会整批回滚。
 - 分类和星标只在后台可见。整理文章不会修改正文、版本、更新时间或公开快照。
 
 ## 写作与发布
@@ -44,6 +51,8 @@
 
 | 变量 | 用途 |
 | --- | --- |
+| `BLOG_DB_URL` | 默认 `jdbc:postgresql://127.0.0.1:5432/blog` |
+| `BLOG_DB_USERNAME`、`BLOG_DB_PASSWORD` | 默认账号 `blog`，密码由运行环境注入，不要写入仓库 |
 | `BLOG_PORT` | 端口，默认 8080 |
 | `BLOG_NAME`、`BLOG_DESCRIPTION` | 站点名称和首页简介。默认名称 Bocchi 显示粉色手写签名，改名后显示自定义文字 |
 | `BLOG_ADMIN_HASH` | 受信任的外部 BCrypt 哈希，优先于本地密码文件 |
@@ -52,13 +61,15 @@
 
 ## 数据与备份
 
-关闭应用后将整个 `data` 文件夹备份到受保护的位置。文章保存在 `data/blog.mv.db`，管理员的 BCrypt 哈希保存在 `data/admin.bcrypt`。运行包不含这些文件。未初始化的目录可能还有一次性初始化码，请勿分享数据目录。恢复时关闭应用并还原同一份完整备份。
+文章、发布快照、分类和星标保存在 PostgreSQL。使用 `pg_dump -Fc` 备份当前数据库，并在隔离库中验证恢复。单独备份 `data/admin.bcrypt` 和受保护的启动配置。旧 H2 文件只包含切换前的数据。恢复前暂停写入，核对备份时间与切换后的新增内容。未初始化的目录可能还有一次性初始化码，请勿分享数据目录。
+
+当前按单应用实例设计。Caffeine 缓存公开页、总数、文章渲染结果和后台统计，写事务提交后失效。公开详情每次先查快照是否存在。若绕过应用直接修改数据库，需重启应用使缓存同步。
 
 若忘记本机密码且没有配置外部哈希，请先停机并备份，再将 `data/admin.bcrypt` 移到安全位置。下次启动会重新生成初始化码，文章保留。
 
 ## 构建与测试
 
-源码工程使用 Java 21、Spring Boot、Thymeleaf、Spring Security、MyBatis-Plus、MapStruct、H2、commonmark-java 和原生 JavaScript、CSS。代码高亮使用附带许可的 highlight.js 11.11.1。运行和构建均无需 Node.js。
+源码工程使用 Java 21、Spring Boot、Thymeleaf、Spring Security、MyBatis-Plus、MapStruct、PostgreSQL、Flyway、Caffeine、commonmark-java 和原生 JavaScript、CSS。H2 用于读取旧库和旧版兼容测试。代码高亮使用附带许可的 highlight.js 11.11.1。运行和构建均无需 Node.js。
 
 ```powershell
 .\mvnw.cmd test
@@ -66,7 +77,7 @@
 java -jar target/blog.jar
 ```
 
-`verify` 包含 JUnit 5 单元测试和 Failsafe 集成测试，使用隔离 H2 数据库、临时目录、CLI 测试进程与模拟模型。报告在 `target/surefire-reports` 和 `target/failsafe-reports`。修改源码后重新执行 `verify` 再用脚本启动。
+`verify` 包含 JUnit 5 单元测试和 Failsafe 集成测试，使用独立的临时 PostgreSQL 16、H2 测试副本、CLI 测试进程与模拟模型。请使用普通用户运行，测试会在本机启动临时数据库，无需 Docker。报告在 `target/surefire-reports` 和 `target/failsafe-reports`。修改源码后重新执行 `verify` 再用脚本启动。大数据量测试见[性能回归](docs/performance.md)。
 
 - `article` 包处理草稿、版本校验、发布快照、Markdown 和页面。
 - `codex` 包只生成写作建议。提示词及响应结构在 `src/main/resources/prompts`。

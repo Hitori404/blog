@@ -10,11 +10,12 @@ import java.util.List;
 /** 公开查询只访问已发布文章表。 */
 @Mapper
 public interface PublishedArticleMapper extends BaseMapper<PublishedArticle> {
-    /** 统计标题包含指定子串的快照数量，空串匹配所有文章。 */
-    long countByTitle(@Param("keyword") String keyword);
+    /** 统计标题匹配给定 ILIKE 模式的快照数量，null 匹配所有已发布文章。 */
+    long countByTitle(@Param("pattern") String pattern);
 
-    /** 从第 offset 条开始按发布时间倒序读取最多 pageSize 条公开摘要。 */
-    List<PublishedArticle> pageByTitle(@Param("keyword") String keyword,
+    /** 按标题模式读取最多 pageSize 条公开摘要，优先使用游标，向前翻页时按升序返回供调用方反转。 */
+    List<PublishedArticle> pageByTitle(@Param("pattern") String pattern,
                                       @Param("offset") long offset,
-                                      @Param("pageSize") int pageSize);
+                                      @Param("pageSize") int pageSize,
+                                      @Param("cursor") PublicationCursor cursor);
 }

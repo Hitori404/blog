@@ -1,6 +1,7 @@
 package com.example.blog.article.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.example.blog.article.cache.ArticleCache;
 import com.example.blog.article.convert.CategoryConverter;
 import com.example.blog.article.dto.CategoryCreateDTO;
 import com.example.blog.article.dto.CategoryUpdateDTO;
@@ -30,6 +31,7 @@ import java.util.Map;
 public class CategoryServiceImpl implements CategoryService {
     private final CategoryMapper categoryMapper;
     private final CategoryConverter converter;
+    private final ArticleCache articleCache;
 
     /** {@inheritDoc} */
     @Override
@@ -49,6 +51,7 @@ public class CategoryServiceImpl implements CategoryService {
         } catch (DuplicateKeyException ex) {
             throw new BusinessException(ArticleErrorCode.DUPLICATE_CATEGORY, ex);
         }
+        articleCache.countsChanged();
         log.info("已创建文章分类，categoryId={}", category.getId());
         return converter.toVO(category);
     }
@@ -84,6 +87,7 @@ public class CategoryServiceImpl implements CategoryService {
         } catch (DuplicateKeyException ex) {
             throw new BusinessException(ArticleErrorCode.DUPLICATE_CATEGORY, ex);
         }
+        articleCache.countsChanged();
         log.info("已更新文章分类，categoryId={}", id);
         return converter.toVO(categoryMapper.selectById(id));
     }
@@ -102,6 +106,7 @@ public class CategoryServiceImpl implements CategoryService {
         if (affected != 1) {
             throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
         }
+        articleCache.countsChanged();
         log.info("已删除文章分类，categoryId={}", id);
     }
 

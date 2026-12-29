@@ -8,6 +8,7 @@ import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.codex.dto.CodexRequestDTO;
 import com.example.blog.codex.service.CodexService;
 import com.example.blog.common.result.Result;
+import com.example.blog.support.PostgresTestDatabase;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -16,11 +17,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -45,8 +49,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 通过真实安全过滤器、模板与 H2 交互。所有模型调用使用测试替身，测试写入随事务回滚。 */
-@SpringBootTest
+/** 通过真实安全过滤器、模板与独立 PostgreSQL 交互。所有模型调用使用测试替身。 */
+@SpringBootTest(properties = {"spring.flyway.enabled=true", "spring.sql.init.mode=never"})
+@Import(PostgresTestDatabase.class)
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Transactional
 class BlogHttpIT {
@@ -346,6 +351,9 @@ class BlogHttpIT {
     }
 
     @Test
+    // PostgreSQL 唯一约束错误会中止当前事务。按真实 HTTP 请求独立提交或回滚，再销毁专用测试上下文。
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DirtiesContext
     @DisplayName("同级分类名称唯一，允许跨级重名，编辑时拒绝成环和旧版本，删除叶子保留文章")
     void manageCategoryTree() throws Exception {
         long root = createCategory("项目", null);

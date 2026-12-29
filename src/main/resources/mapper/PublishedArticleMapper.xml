@@ -1,23 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.blog.article.mapper.PublishedArticleMapper">
-    <!-- LOCATE 按字面查找，用户输入的 % 和 _ 不会扩展为通配符。 -->
+    <!-- 模式已按字面转义，直接对标题做 ILIKE 以便 PostgreSQL 使用 trigram 索引。 -->
     <sql id="titleFilter">
-        <if test="keyword != null and !keyword.isEmpty()">
-            WHERE LOCATE(LOWER(#{keyword}), LOWER(title)) &gt; 0
+        <if test="pattern != null">
+            AND title ILIKE #{pattern} ESCAPE '!'
         </if>
     </sql>
 
     <select id="countByTitle" resultType="long">
         SELECT COUNT(*) FROM published_article
-        <include refid="titleFilter"/>
+        <where><include refid="titleFilter"/></where>
     </select>
 
     <select id="pageByTitle" resultType="com.example.blog.article.entity.PublishedArticle">
         SELECT article_id, title, summary, published_at
         FROM published_article
-        <include refid="titleFilter"/>
-        ORDER BY published_at DESC, article_id DESC
-        LIMIT #{pageSize} OFFSET #{offset}
+        <where>
+            <include refid="titleFilter"/>
+            <if test="cursor != null">
+                <!-- 同一时刻的快照以主键区分，严格不等避免重复显示边界项。 -->
+                AND (published_at, article_id)
+                <choose>
+                    <when test="cursor.previous">&gt;</when>
+                    <otherwise>&lt;</otherwise>
+                </choose>
+                (#{cursor.publishedAt}, #{cursor.articleId})
+            </if>
+        </where>
+        <choose>
+            <when test="cursor != null and cursor.previous">ORDER BY published_at ASC, article_id ASC</when>
+            <otherwise>ORDER BY published_at DESC, article_id DESC</otherwise>
+        </choose>
+        LIMIT #{pageSize}
+        <if test="cursor == null and offset > 0">OFFSET #{offset}</if>
     </select>
 </mapper>

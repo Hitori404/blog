@@ -100,6 +100,16 @@ button.star .icon { width: 16px; height: 16px; }
 .documents .empty { color: var(--faint); }
 .documents .empty .icon { width: 36px; height: 36px; stroke-width: 1.4; }
 .documents .empty p { margin: 10px 0; }
+.dashboard-pager {
+    display: flex; align-items: center; justify-content: center; gap: 20px; flex-wrap: wrap;
+    border-top: 1px solid var(--line); padding: 18px 0; font-size: 14px; color: var(--muted);
+}
+.dashboard-pager select {
+    padding: 3px 5px; border-radius: 6px; border: 1px solid var(--line);
+    color: var(--text); background: var(--paper); font: inherit;
+}
+.dashboard-pager button:disabled { color: var(--faint); cursor: default; }
+#results[aria-busy=true] { opacity: .65; }
 
 #category-dialog label, #move-dialog label { display: block; color: var(--muted); font-size: 14px; margin: 18px 0; }
 #category-dialog input, #category-dialog select, #move-dialog select, .editor-category select {
@@ -144,6 +154,9 @@ button.star .icon { width: 16px; height: 16px; }
     #scope-name { font-size: 19px; }
     .query input { flex: 1; }
     .list-controls { gap: 12px; font-size: 13px; }
+    .dashboard-pager { gap: 12px; font-size: 13px; }
+    #selection { gap: 8px; }
+    #selection:not([hidden]) + #result-count { display: none; }
     #status-tabs { gap: 14px; }
     .library .admin-row { display: grid; grid-template-columns: 16px minmax(0,1fr) auto; gap: 10px; padding: 13px 0; }
     .library .admin-row::before { inset-inline: -7px; }

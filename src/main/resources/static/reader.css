@@ -1,0 +1,82 @@
+/* 标题上方的完整路径可换行，私有分类和未分类文章直接从首页进入。 */
+#intro { border-bottom: 1px solid var(--line); padding-bottom: 23px; margin-bottom: 24px; }
+.article-nav { align-items: flex-start; gap: 16px; min-height: 27px; }
+.crumbs {
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0;
+    color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere;
+}
+.crumbs a { display: flex; align-items: center; gap: 5px; }
+.crumbs .icon, .metadata .icon, .adjacent .icon { width: 15px; height: 15px; }
+.crumbs > .icon { width: 13px; color: var(--low); opacity: .75; }
+.crumbs [aria-current] { font-weight: 500; color: var(--body); }
+#bookmark {
+    display: flex; align-items: center; gap: 6px; flex: none;
+    color: var(--muted); font-size: 13.5px; white-space: nowrap;
+}
+#bookmark[aria-pressed=true], #bookmark:hover { color: var(--accent); }
+#bookmark[aria-pressed=true] .icon { fill: currentColor; }
+#bookmark .icon { width: 17px; height: 17px; }
+.article-title {
+    margin: 19px 0 14px; font-size: clamp(24px,2.09vw,35px); font-weight: 720;
+    line-height: 1.45; letter-spacing: -.023em; text-wrap: balance;
+}
+.metadata { color: var(--muted); gap: 8px 15px; }
+.metadata time, .metadata > span {
+    display: inline-flex; align-items: center; gap: 6px; font: inherit; letter-spacing: normal; color: inherit;
+}
+.metadata .post-category { font-size: 12.5px; padding: 1px 9px; font-weight: 500; }
+.is-focused :is(#bookmark, #resume, .more-posts) { display: none; }
+
+.reading .wiki-link {
+    display: inline-block; max-width: 100%; overflow-wrap: anywhere;
+    text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.reading .wiki-link:hover { text-decoration-thickness: 2px; }
+.wiki-link .icon { margin: 0 3px 2px 1px; width: 15px; height: 15px; vertical-align: middle; }
+#link-preview {
+    position: fixed; z-index: 20; border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 9px 35px #0003;
+    width: min(314px,90vw); background: var(--paper); padding: 16px; pointer-events: none; font-size: 14px;
+    max-height: 50dvh; overflow: hidden; overflow-wrap: anywhere;
+}
+#link-preview p {
+    margin-top: 6px; color: var(--muted); font-size: 13px; display: -webkit-box;
+    -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+}
+#links {
+    margin-top: 38px; padding-top: 22px; border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 26px;
+}
+#links h2 { display: flex; gap: 9px; align-items: center; font-size: 16px; margin-bottom: 7px; line-height: 28px; }
+#links h2 .icon { color: var(--accent); }
+#links small { margin-left: auto; font-size: 12px; color: var(--low); }
+#links .reference { margin-left: 0; }
+#links p { font-size: 13px; padding: 12px 0; color: var(--low); }
+.adjacent { display: flex; gap: 16px; margin-top: 26px; }
+.adjacent a {
+    display: grid; align-content: start; gap: 6px; flex: 1; min-width: 0; padding: 16px 19px;
+    background: var(--inset); border: 1px solid var(--edge); border-radius: 13px; font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.adjacent span { display: flex; gap: 5px; align-items: center; font-size: 12px; color: var(--accent); }
+.adjacent a:hover { border-color: var(--accent); }
+.adjacent [rel=next] { text-align: right; }
+.adjacent [rel=next] span { justify-content: end; }
+.more-posts { margin-top: 22px; font-size: 13px; }
+
+@media (max-width: 1120px) {
+    .article-title { font-size: clamp(24px,3.3vw,32px); }
+}
+@media (max-width: 680px) {
+    #intro { padding-bottom: 18px; margin-bottom: 20px; }
+    .article-nav { gap: 5px; }
+    .crumbs { gap: 3px; font-size: 12.5px; }
+    .crumbs a { gap: 3px; }
+    #bookmark span { display: none; }
+    #bookmark .icon { height: 18px; width: 18px; }
+    .metadata { font-size: 12px; gap: 6px 9px; }
+    .article-title { font-size: 23px; margin: 15px 0 12px; }
+    #links { grid-template-columns: 1fr; gap: 18px; }
+    .adjacent { gap: 10px; }
+    .adjacent a { font-size: 13px; padding: 13px; }
+}

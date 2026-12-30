@@ -1,44 +1,57 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{layout :: head(${post.title}, null)}"></head>
-<body>
+<body class="shelf-page">
 <header th:replace="~{layout :: siteNav('')}"></header>
 <progress id="reading-progress" max="100" value="0" aria-label="阅读进度" hidden></progress>
-<main class="wrap narrow panel reader" th:attr="data-article-id=${post.id}">
-  <header>
-    <div class="between">
-      <a href="/" class="text-link"><i data-icon="back"></i>返回首页</a>
-      <button id="bookmark" class="text-link" aria-pressed="false" hidden>
-        <i data-icon="bookmark"></i><span>收藏</span>
-      </button>
-    </div>
-    <h1 class="article-title" th:text="${post.title}"></h1>
-    <div class="metadata">
-      <span th:replace="~{layout :: byline(${byline})}"></span>
-      <time th:datetime="${post.publishedAt}"><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy 年 MM 月 dd 日')}"></span></time>
-      <a class="post-category" th:if="${postCategory != null}" th:href="@{/categories/{id}(id=${postCategory.id})}" th:text="${postCategory.name}"></a>
-      <span id="reading-time"></span>
-      <button id="resume" class="text-link" hidden></button>
-    </div>
-    <small id="reading-error" class="error" role="status" hidden></small>
-  </header>
-  <details class="contents" hidden>
-    <summary>文章目录</summary>
-    <nav aria-label="文章目录"></nav>
-  </details>
-  <div class="reader-body">
+<th:block th:replace="~{reader-sides :: controls}"></th:block>
+<div id="shell">
+  <aside th:replace="~{reader-sides :: left}"></aside>
+  <main id="paper" class="reader" th:attr="data-article-id=${post.id}">
+    <header id="intro">
+      <div class="between article-nav">
+        <nav class="crumbs" aria-label="面包屑导航">
+          <a href="/"><i data-icon="home"></i>首页</a>
+          <th:block th:each="category : ${categoryPath}">
+            <i data-icon="chevron"></i>
+            <a th:href="@{/categories/{id}(id=${category.id})}" th:text="${category.name}"></a>
+          </th:block>
+          <i data-icon="chevron"></i>
+          <span aria-current="page" th:text="${post.title}"></span>
+        </nav>
+        <button id="bookmark" aria-pressed="false" title="收藏本文" aria-label="收藏本文" hidden>
+          <i data-icon="bookmark"></i><span>收藏</span>
+        </button>
+      </div>
+      <h1 class="article-title" th:text="${post.title}"></h1>
+      <div class="metadata">
+        <span th:replace="~{layout :: byline(${byline})}"></span>
+        <time th:datetime="${post.publishedAt}"><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy 年 MM 月 dd 日')}"></span></time>
+        <a class="post-category" th:if="${postCategory != null}" th:href="@{/categories/{id}(id=${postCategory.id})}" th:text="${postCategory.name}"></a>
+        <span id="word-count" hidden><i data-icon="draft"></i><span></span></span>
+        <span id="reading-time" hidden><i data-icon="clock"></i><span></span></span>
+        <button id="resume" class="text-link" hidden></button>
+      </div>
+      <small id="reading-error" class="error" role="status" hidden></small>
+    </header>
     <article class="prose reading" th:utext="${html}"></article>
+    <div id="links">
+      <section th:replace="~{reader-sides :: group('本文提到', ${mentions})}"></section>
+      <section th:replace="~{reader-sides :: group('引用本文', ${backlinks})}"></section>
+    </div>
     <nav class="adjacent" aria-label="相邻文章" th:if="${previousPost != null || nextPost != null}">
       <a rel="prev" th:if="${previousPost != null}" th:href="@{/articles/{id}(id=${previousPost.id})}">
-        <span class="text-link"><i data-icon="back"></i>上一篇</span><b th:text="${previousPost.title}"></b>
+        <span><i data-icon="back"></i>上一篇</span><b th:text="${previousPost.title}"></b>
       </a>
       <a rel="next" th:if="${nextPost != null}" th:href="@{/articles/{id}(id=${nextPost.id})}">
-        <span class="text-link">下一篇<i data-icon="next"></i></span><b th:text="${nextPost.title}"></b>
+        <span>下一篇<i data-icon="next"></i></span><b th:text="${nextPost.title}"></b>
       </a>
     </nav>
-    <a href="/archive" class="text-link">更多文章 <i data-icon="next"></i></a>
-  </div>
-</main>
+    <a href="/archive" class="text-link more-posts">更多文章 <i data-icon="next"></i></a>
+  </main>
+  <aside th:replace="~{reader-sides :: right}"></aside>
+</div>
+<div id="link-preview" role="tooltip" hidden><b></b><p></p></div>
 <script src="/vendor/highlight.min.js"></script>
 </body>
 </html>

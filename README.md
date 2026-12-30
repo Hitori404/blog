@@ -78,9 +78,53 @@ node scripts/submit.mjs .local/article.md daily-2026-12-30
 - 在两个窗口修改同一篇文章时，如果版本冲突，先复制当前修改再刷新。系统会拒绝以旧版本覆盖新版本。
 - 首页支持按标题搜索、列表和卡片视图、深浅主题。首页卡片和文章详情可直接打开公开分类。
 
+### 双向链接、代码块与 Mermaid
+
+在正文中写 `[[缓存失效的两种时机]]`，或用 `[[缓存失效的两种时机|缓存失效策略]]` 自定义显示文字。阅读页按当前已发布的完整标题精确匹配，悬停可看公开摘要。重名、找不到目标或引用自己时只显示文字。目标改名后需同步更新引用它的文章，旧标题如果被其他文章采用，链接会指向新的唯一匹配项。代码、图片和普通 Markdown 链接中的文字不参与双链解析。
+
+代码围栏可在语言后加文件名和高亮行号。行号从 1 开始，逗号分隔，连字符表示连续行。两项都可以省略。
+
+````markdown
+```java title="ArticleService.java" {1,3-4}
+@Override
+public Article getArticle(long id) {
+    checkId(id);
+    return repository.getReferenceById(id);
+}
+```
+````
+
+分栏、预览和阅读页支持以下三种 Mermaid 图表。流程图也可用 `graph` 开头。其他类型保留为代码，图内配置指令不会生效。导入、保存和导出均保留 Markdown 源码。
+
+````markdown
+```mermaid
+flowchart TD
+    A[访问博客] --> B{已登录}
+    B -->|是| C[进入后台]
+    B -->|否| D[浏览文章]
+```
+
+```mermaid
+architecture-beta
+    group server(cloud)[Cloud Server]
+    service app(server)[Spring Boot] in server
+    service db(database)[PostgreSQL] in server
+    app:R -- L:db
+```
+
+```mermaid
+sequenceDiagram
+    participant U as 读者
+    participant S as 博客
+    U->>S: 请求文章
+    S-->>U: 返回正文
+```
+````
+
 ## 游客阅读
 
-- 文章页按正文标题生成可跳转的目录，移动端点「文章目录」展开。阅读时顶部显示进度，代码块可一键复制。阅读时间按渲染后正文每分钟 400 个非空字符估算，至少 1 分钟。
+- 文章页左侧是公开分类树，右侧是按正文标题生成的目录和阅读工具。两栏可独立收起，窄屏点「文章分类」或「文章目录」打开抽屉。按 F 切换专注阅读，按 Esc 退出。阅读时间按渲染后正文每分钟 400 个非空字符估算，至少 1 分钟。
+- 阅读时顶部显示进度。代码块超过 8 行时默认折叠，点击行号切换高亮。支持自动换行、全屏查看和复制完整代码。按 Esc 优先退出代码全屏。
 - 「上一篇」和「下一篇」沿用首页的发布时间倒序，分别指向较新和较早的已发布文章。
 - 顶部「阅读记录」显示最近 50 篇及本机收藏。再次打开未读完的文章可点「继续阅读」。清空记录会删除阅读位置并保留收藏。记录仅在当前浏览器保存，不跨设备同步。
 
@@ -110,7 +154,7 @@ node scripts/submit.mjs .local/article.md daily-2026-12-30
 
 文章、历史版本、发布快照、分类和星标保存在 PostgreSQL。使用 `pg_dump -Fc` 备份当前数据库，并在隔离库中验证恢复。单独备份 `data/admin.bcrypt` 和受保护的启动配置。旧 H2 文件只包含切换前的数据。恢复前暂停写入，核对备份时间与切换后的新增内容。未初始化的目录可能还有一次性初始化码，请勿分享数据目录。
 
-当前按单应用实例设计。Caffeine 缓存公开页、总数、文章渲染结果和后台统计，写事务提交后失效。公开详情每次先查快照是否存在。若绕过应用直接修改数据库，需重启应用使缓存同步。
+当前按单应用实例设计。Caffeine 缓存公开页、总数、文章渲染结果、公开引用关系和后台统计，写事务提交后失效。公开详情每次先查快照是否存在。若绕过应用直接修改数据库，需重启应用使缓存同步。
 
 若忘记本机密码且没有配置外部哈希，请先停机并备份，再将 `data/admin.bcrypt` 移到安全位置。下次启动会重新生成初始化码，文章保留。
 
@@ -118,7 +162,7 @@ node scripts/submit.mjs .local/article.md daily-2026-12-30
 
 升级已有 PostgreSQL 站点时，Flyway 的 V3 会为分类增加公开开关，V4 会增加历史表、触发器和版本视图，V5 会新增作者表 `blog_author` 和稿件表 `submission`。升级前请备份整个数据库。若已禁用自动迁移，请先用建表账号执行 `init`，并核对应用账号对新增表和视图的读写权限。历史按版本保留，备份时应计入新增空间。
 
-源码工程使用 Java 21、Spring Boot、Thymeleaf、Spring Security、MyBatis-Plus、MapStruct、PostgreSQL、Flyway、Caffeine、commonmark-java 和原生 JavaScript、CSS。H2 用于读取旧库和旧版兼容测试。代码高亮使用附带许可的 highlight.js 11.11.1。运行和构建均无需 Node.js。
+源码工程使用 Java 21、Spring Boot、Thymeleaf、Spring Security、MyBatis-Plus、MapStruct、PostgreSQL、Flyway、Caffeine、commonmark-java 和原生 JavaScript、CSS。H2 用于读取旧库和旧版兼容测试。代码高亮使用附带许可的 highlight.js 11.11.1。Mermaid 13.0.0 仅在出现支持的图表时按需从本站加载，[许可证和打包说明](src/main/resources/static/vendor/mermaid.LICENSE)随静态资源提供。运行和构建均无需 Node.js。
 
 ```powershell
 .\mvnw.cmd test

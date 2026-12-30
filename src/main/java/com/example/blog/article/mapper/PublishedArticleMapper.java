@@ -2,14 +2,24 @@ package com.example.blog.article.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.example.blog.article.entity.PublishedArticle;
+import com.example.blog.article.vo.ArticleLinkVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.ResultType;
+import org.apache.ibatis.session.ResultHandler;
 
 import java.util.List;
 
 /** 公开查询只访问已发布文章表。 */
 @Mapper
 public interface PublishedArticleMapper extends BaseMapper<PublishedArticle> {
+    /** 在读事务中按发布时间倒序流式处理可能含双链的发布稿，避免一次加载全部正文。 */
+    @ResultType(PublishedArticle.class)
+    void scanLinkSources(ResultHandler<PublishedArticle> handler);
+
+    /** 批量查找非空标题数组中恰好对应一篇公开文章的目标。 */
+    List<ArticleLinkVO> listUniqueTargets(@Param("titles") String[] titles);
+
     /** 统计标题匹配给定 ILIKE 模式的快照数量，null 匹配所有已发布文章。 */
     long countByTitle(@Param("pattern") String pattern);
 

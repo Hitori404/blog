@@ -1,5 +1,6 @@
 import {ReadingLog, progressAt, readingStats} from './reading-state.js';
 import {prepareCodeBlocks} from './highlight.js';
+import {setupShelf} from './shelf.js';
 
 const reader = document.querySelector('.reader');
 const post = reader && {
@@ -97,57 +98,56 @@ clear.onclick = () => {
     });
 };
 
-function setupContents(prose) {
-    const headings = [...prose.querySelectorAll('h1,h2,h3,h4,h5,h6')];
-    if (!headings.length) return () => {};
-    const contents = document.querySelector('.contents');
-    const nav = contents.querySelector('nav');
-    const levels = headings.map(heading => Number(heading.tagName[1]));
-    const firstLevel = Math.min(...levels);
-    const links = headings.map((heading, index) => {
-        heading.id = 'section-' + (index + 1);
-        const link = document.createElement('a');
-        link.href = '#' + heading.id;
-        link.textContent = heading.textContent.trim() || heading.querySelector('img')?.alt || '章节 ' + (index + 1);
-        link.dataset.depth = Math.min(3, levels[index] - firstLevel);
-        nav.append(link);
-        return link;
-    });
-    const wide = matchMedia('(min-width: 1024px)');
-    contents.hidden = false;
-    contents.open = wide.matches;
-    wide.onchange = () => contents.open = wide.matches;
-    if (/^#section-\d+$/.test(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
+function setupLinkPreview(prose) {
+    const tip = document.querySelector('#link-preview');
+    const icon = document.querySelector('#links h2 .icon');
     let active;
-    return complete => {
-        // 二分定位视口上沿最近的小节，避免每次滚动都遍历整篇长文。
-        let left = 0;
-        let right = headings.length;
-        while (left < right) {
-            const middle = Math.floor((left + right) / 2);
-            if (headings[middle].getBoundingClientRect().top <= 64) left = middle + 1;
-            else right = middle;
-        }
-        const current = complete && window.scrollY > 0 ? links.at(-1) : links[Math.max(0, left - 1)];
-        if (current === active) return;
-        active?.removeAttribute('aria-current');
-        active = current;
-        active.setAttribute('aria-current', 'location');
-        if (wide.matches && contents.open) {
-            const bounds = nav.getBoundingClientRect();
-            const rect = active.getBoundingClientRect();
-            if (rect.top < bounds.top) nav.scrollTop += rect.top - bounds.top;
-            if (rect.bottom > bounds.bottom) nav.scrollTop += rect.bottom - bounds.bottom;
-        }
-    };
+
+    function hide() {
+        if (!active) return;
+        active.removeAttribute('aria-describedby');
+        active = null;
+        tip.hidden = true;
+    }
+
+    function show(event) {
+        if (event.pointerType === 'touch') return;
+        hide();
+        active = event.currentTarget;
+        tip.querySelector('b').textContent = active.dataset.title;
+        tip.querySelector('p').textContent = active.dataset.summary || '暂无摘要';
+        tip.hidden = false;
+        active.setAttribute('aria-describedby', tip.id);
+        const rect = active.getBoundingClientRect();
+        const left = Math.min(rect.left, document.documentElement.clientWidth - tip.offsetWidth - 12);
+        const below = rect.bottom + 8;
+        const above = rect.top - tip.offsetHeight - 8;
+        tip.style.left = Math.max(12, left) + 'px';
+        tip.style.top = Math.max(8, below + tip.offsetHeight < innerHeight ? below : above) + 'px';
+    }
+
+    for (const link of prose.querySelectorAll('.wiki-link')) {
+        if (icon) link.prepend(icon.cloneNode(true));
+        link.addEventListener('pointerenter', show);
+        link.addEventListener('focus', show);
+        link.addEventListener('pointerleave', hide);
+        link.addEventListener('blur', hide);
+    }
+    window.addEventListener('scroll', hide, {passive: true});
+    window.addEventListener('resize', hide);
 }
 
 function setupReading() {
     const prose = reader.querySelector('article');
     const {count, minutes} = readingStats(prose.textContent);
-    document.querySelector('#reading-time').textContent = count + ' 字 · 约 ' + minutes + ' 分钟阅读';
-    prepareCodeBlocks(prose);
-    const markSection = setupContents(prose);
+    const words = document.querySelector('#word-count');
+    const time = document.querySelector('#reading-time');
+    words.querySelector('span').textContent = count + ' 字';
+    time.querySelector('span').textContent = '约 ' + minutes + ' 分钟阅读';
+    words.hidden = time.hidden = false;
+    setupLinkPreview(prose);
+    const diagramsReady = prepareCodeBlocks(prose);
+    const markSection = setupShelf(prose, diagramsReady);
     const bar = document.querySelector('#reading-progress');
     bar.hidden = false;
     const end = () => prose.getBoundingClientRect().bottom + window.scrollY - window.innerHeight;
@@ -192,7 +192,9 @@ function setupReading() {
     });
     window.addEventListener('resize', update);
     new ResizeObserver(update).observe(reader);
-    window.addEventListener('load', () => {
+    // 首屏图表和图片完成布局后再判断短文，避免把加载中的长文记为已读完。
+    const loaded = new Promise(resolve => window.addEventListener('load', resolve, {once: true}));
+    Promise.all([loaded, diagramsReady]).then(() => {
         update();
         if (end() <= 0) withLog(store => store.savePosition(post, 1));
     });

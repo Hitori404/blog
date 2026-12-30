@@ -1,6 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.blog.article.mapper.PublishedArticleMapper">
+    <!-- 字符串筛选只减少传输量。正文中实际存在的引用由 CommonMark 文本节点决定。 -->
+    <select id="scanLinkSources" resultType="com.example.blog.article.entity.PublishedArticle" fetchSize="64">
+        SELECT article_id, title, summary, content
+        FROM published_article
+        WHERE strpos(content, '[[') > 0
+        ORDER BY published_at DESC, article_id DESC
+    </select>
+
+    <!-- 单个数组参数不受大量占位符的限制。只保留唯一匹配，不能任意选取重名文章。 -->
+    <select id="listUniqueTargets" resultType="com.example.blog.article.vo.ArticleLinkVO">
+        SELECT MIN(article_id) AS id, title, MIN(summary) AS summary
+        FROM published_article
+        WHERE title = ANY (#{titles,jdbcType=ARRAY,typeHandler=org.apache.ibatis.type.ArrayTypeHandler})
+        GROUP BY title HAVING COUNT(*) = 1
+    </select>
+
     <!-- 模式已按字面转义，直接对标题做 ILIKE 以便 PostgreSQL 使用 trigram 索引。 -->
     <sql id="titleFilter">
         <if test="pattern != null">

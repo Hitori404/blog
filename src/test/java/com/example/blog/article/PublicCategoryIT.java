@@ -85,6 +85,44 @@ class PublicCategoryIT {
     }
 
     @Test
+    @DisplayName("访客和管理员看到相同的公开书架、双链预览和引用，草稿与私有分类不出现在页面中")
+    void showReaderFromPublishedSnapshots() throws Exception {
+        long parent = categories.createCategory(new CategoryCreateDTO("技术", null, true)).id();
+        long child = categories.createCategory(new CategoryCreateDTO("缓存", parent, true)).id();
+        long hidden = categories.createCategory(new CategoryCreateDTO("内部目录", null)).id();
+        ArticleVO draft = articles.createArticle(new ArticleCreateDTO("目标", "公开摘要", "[[来源]]", hidden));
+        ArticleVO target = articles.publishArticle(draft.id(), draft.version());
+        articles.updateArticle(target.id(), new ArticleUpdateDTO("未发布标题", "私密摘要", "修改", target.version()));
+        articles.createArticle(new ArticleCreateDTO("仅为草稿", "", "[[来源]]", child));
+        ArticleVO source = articles.createArticle(new ArticleCreateDTO("来源", "", """
+                [[目标|延伸阅读]]
+
+                ```mermaid
+                graph TD
+                    A --> B
+                ```
+                """, child));
+        articles.publishArticle(source.id(), source.version());
+
+        String path = "/articles/" + source.id();
+        byte[] visitor = mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("href=\"/categories/" + parent + "\"")))
+                .andExpect(content().string(containsString("href=\"/categories/" + child + "\"")))
+                .andExpect(content().string(containsString("data-summary=\"公开摘要\"")))
+                .andExpect(content().string(containsString(">延伸阅读</a>")))
+                .andExpect(content().string(containsString("引用本文")))
+                .andExpect(content().string(containsString("本文提到")))
+                .andExpect(content().string(containsString("class=\"language-mermaid\"")))
+                .andExpect(content().string(not(containsString("未发布标题"))))
+                .andExpect(content().string(not(containsString("私密摘要"))))
+                .andExpect(content().string(not(containsString("仅为草稿"))))
+                .andExpect(content().string(not(containsString("内部目录"))))
+                .andReturn().getResponse().getContentAsByteArray();
+        mvc.perform(get(path).with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(content().bytes(visitor));
+    }
+
+    @Test
     @DisplayName("父分类按发布时间分页汇总公开后代，仅展示发布快照，移动后重新统计篇数")
     void pagePublicDescendants() throws Exception {
         long parent = categories.createCategory(new CategoryCreateDTO("编程", null, true)).id();

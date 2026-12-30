@@ -14,6 +14,9 @@
   <link th:if="${csrf != null}" rel="stylesheet" href="/contribution.css">
   <link th:if="${csrf != null}" rel="stylesheet" href="/markdown-transfer.css">
   <link rel="stylesheet" href="/categories.css">
+  <link th:if="${post != null}" rel="stylesheet" href="/shelf.css">
+  <link th:if="${post != null}" rel="stylesheet" href="/reader.css">
+  <link th:if="${post != null or markdownEditor == true}" rel="stylesheet" href="/code.css">
   <script defer src="/site.js"></script>
 </head>
 <body>

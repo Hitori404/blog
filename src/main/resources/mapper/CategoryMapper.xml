@@ -13,15 +13,24 @@
 
     <!-- 只沿公开节点向下展开，私有节点下的整棵子树都不可见。路径数组包含自己，供聚合和筛选复用。 -->
     <sql id="visibleTree">
-        WITH RECURSIVE visible_tree(id, name, path, lineage) AS (
-            SELECT id, name, name::text, ARRAY[id]
+        WITH RECURSIVE visible_tree(id, name, path, lineage, parent_id) AS (
+            SELECT id, name, name::text, ARRAY[id], parent_id
             FROM article_category WHERE parent_id IS NULL AND visible
             UNION ALL
-            SELECT child.id, child.name, parent.path || ' / ' || child.name, parent.lineage || child.id
+            SELECT child.id, child.name, parent.path || ' / ' || child.name, parent.lineage || child.id, child.parent_id
             FROM article_category child JOIN visible_tree parent ON child.parent_id = parent.id
             WHERE child.visible
         )
     </sql>
+
+    <!-- 保留无直属发布稿的父节点以还原层级。文章表仅提供归属，标题必须来自公开快照。 -->
+    <select id="listShelf" resultType="com.example.blog.article.mapper.ShelfRow">
+        <include refid="visibleTree"/>
+        SELECT c.id, c.parent_id, c.name, p.article_id, p.title
+        FROM visible_tree c
+        LEFT JOIN (article a JOIN published_article p ON p.article_id = a.id) ON a.category_id = c.id
+        ORDER BY c.name, c.id, p.published_at DESC, p.article_id DESC
+    </select>
 
     <!-- 先按直接分类统计公开快照数，再将每个分类的篇数分给各级祖先，避免为每篇文章逐层展开。 -->
     <select id="listVisible" resultType="com.example.blog.article.vo.PublicCategoryVO">

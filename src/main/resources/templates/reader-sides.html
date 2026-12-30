@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="controls">
+  <nav id="mobile" aria-label="阅读工具">
+    <button type="button" data-open="left" aria-haspopup="dialog"><i data-icon="folder"></i>文章分类</button>
+    <button type="button" data-op="focus"><i data-icon="focus"></i>专注阅读</button>
+    <button type="button" data-open="right" aria-haspopup="dialog"><i data-icon="list"></i>文章目录</button>
+  </nav>
+  <button type="button" id="restoreLeft" class="shelf-toggle" data-fold="left" aria-controls="left"
+          title="展开左栏" aria-label="展开左栏"><i data-icon="panel"></i></button>
+  <button type="button" id="restoreRight" class="shelf-toggle" data-fold="right" aria-controls="right"
+          title="展开右栏" aria-label="展开右栏"><i data-icon="panel-r"></i></button>
+  <button type="button" id="exit" data-op="focus"><i data-icon="shrink"></i>退出专注<kbd>Esc</kbd></button>
+  <dialog id="shelf-drawer" aria-labelledby="drawer-title">
+    <div class="between">
+      <span id="drawer-title"></span>
+      <button type="button" class="shelf-toggle dismiss" aria-label="关闭抽屉"><i data-icon="close"></i></button>
+    </div>
+  </dialog>
+</th:block>
+
+<aside th:fragment="left" id="left" class="shelf-side" aria-label="文章分类">
+  <section class="shelf-card">
+    <div class="between">
+      <h2><i data-icon="folder"></i>文章分类</h2>
+      <button type="button" class="shelf-toggle" data-fold="left" title="收起左栏" aria-label="收起左栏">
+        <i data-icon="panel"></i>
+      </button>
+    </div>
+    <nav class="shelf-tree" aria-label="按分类浏览文章" th:with="pathIds=${categoryPath.![id]}">
+      <small th:if="${shelf.isEmpty()}">暂无公开分类</small>
+      <th:block th:replace="~{reader-sides :: branches(${shelf})}"></th:block>
+    </nav>
+  </section>
+</aside>
+
+<th:block th:fragment="branches(nodes)">
+  <details th:each="node : ${nodes}" th:open="${#lists.contains(pathIds, node.id)}">
+    <summary>
+      <i data-icon="chevron"></i><i data-icon="folder"></i><i data-icon="folder-open"></i>
+      <span th:text="${node.name}"></span><small th:text="${node.total}"></small>
+    </summary>
+    <div class="tree-sub" th:unless="${node.children.isEmpty()}">
+      <th:block th:replace="~{reader-sides :: branches(${node.children})}"></th:block>
+    </div>
+    <div class="tree-posts" th:unless="${node.articles.isEmpty()}">
+      <a th:each="item, position : ${node.articles}" th:href="@{/articles/{id}(id=${item.id})}"
+         th:attr="aria-current=${item.id == post.id ? 'page' : null}">
+        <span aria-hidden="true" th:text="${#numbers.formatInteger(position.count, 2)}"></span>
+        <span th:text="${item.title}"></span>
+      </a>
+    </div>
+  </details>
+</th:block>
+
+<aside th:fragment="right" id="right" class="shelf-side" aria-label="文章目录与阅读工具">
+  <section class="shelf-card">
+    <div class="between">
+      <h2><i data-icon="list"></i>文章目录</h2>
+      <button type="button" class="shelf-toggle" data-fold="right" title="收起右栏" aria-label="收起右栏">
+        <i data-icon="panel-r"></i>
+      </button>
+    </div>
+    <nav class="toc" aria-label="文章目录"></nav>
+    <div class="reading-actions">
+      <button type="button" data-op="focus" aria-keyshortcuts="F">
+        <i data-icon="focus"></i>专注阅读<kbd>F</kbd>
+      </button>
+      <button type="button" data-op="top"><i data-icon="up"></i>返回顶部</button>
+      <button type="button" data-op="bottom"><i data-icon="down"></i>直达底部</button>
+    </div>
+  </section>
+  <section class="shelf-card backlinks" th:unless="${backlinks.isEmpty()}">
+    <div class="between">
+      <h2><i data-icon="link"></i>引用本文</h2>
+      <small th:text="${backlinks.size()}"></small>
+    </div>
+    <th:block th:replace="~{reader-sides :: references(${backlinks})}"></th:block>
+  </section>
+</aside>
+
+<section th:fragment="group(label, items)">
+  <h2><i data-icon="link"></i><span th:text="${label}"></span><small th:text="${items.size()}"></small></h2>
+  <th:block th:replace="~{reader-sides :: references(${items})}"></th:block>
+  <p th:if="${items.isEmpty()}">暂无关联文章</p>
+</section>
+
+<th:block th:fragment="references(items)">
+  <a class="reference" th:each="entry : ${items}" th:href="@{/articles/{id}(id=${entry.id})}">
+    <i data-icon="ref"></i><span th:text="${entry.title}"></span>
+  </a>
+</th:block>
+</body>
+</html>

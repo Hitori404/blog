@@ -1,5 +1,7 @@
 package com.example.blog.article.cache;
 
+import com.example.blog.article.ArticleReferences;
+import com.example.blog.article.vo.ArticleLinkVO;
 import com.example.blog.article.vo.ArticlePageVO;
 import com.example.blog.article.vo.DashboardCountsVO;
 import com.example.blog.article.vo.PublishedArticleVO;
@@ -10,6 +12,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.LongFunction;
@@ -22,6 +25,8 @@ public class ArticleCache {
     private static final Duration LIST_TTL = Duration.ofMinutes(10);
     private final AtomicLong publications = new AtomicLong();
     private final AtomicLong organization = new AtomicLong();
+    private final Cache<Long, ArticleReferences> references = Caffeine.newBuilder()
+            .maximumSize(1).expireAfterWrite(LIST_TTL).build();
     private final Cache<Long, Rendered> rendered = Caffeine.newBuilder()
             .maximumWeight(256L * 1024 * 1024)
             .weigher((Long id, Rendered value) -> 2048 + 2 * (value.post().content().length() + value.html().length()))
@@ -38,11 +43,28 @@ public class ArticleCache {
 
     /** 先查数据库确认文章仍公开，再复用相同快照的渲染结果。撤回后不从缓存返回旧正文。 */
     public String render(PublishedArticleVO post, Function<String, String> renderer) {
+        return render(post, List.of(), renderer);
+    }
+
+    /** 正文未变但目标改名、更新摘要、重名或撤回时，也必须重新生成链接和预览。 */
+    public String render(PublishedArticleVO post, List<ArticleLinkVO> mentions, Function<String, String> renderer) {
         if (writing()) {
             return renderer.apply(post.content());
         }
-        return rendered.asMap().compute(post.id(), (id, hit) -> hit != null && hit.post().equals(post)
-                ? hit : new Rendered(post, renderer.apply(post.content()))).html();
+        return rendered.asMap().compute(post.id(), (id, hit) ->
+                hit != null && hit.post().equals(post) && hit.mentions().equals(mentions)
+                        ? hit : new Rendered(post, mentions, renderer.apply(post.content()))).html();
+    }
+
+    /** 在阅读页第一次 SQL 之前取得代次，防止并发提交后旧数据库快照回填新代次。 */
+    public long publicationEpoch() {
+        return publications.get();
+    }
+
+    /** 只复用同一发布代次的引用图。写事务需要看到自身尚未提交的改动，不能使用共享索引。 */
+    public ArticleReferences references(long epoch, Supplier<ArticleReferences> loader) {
+        // 获取代次和第一次 SQL 之间若有发布提交，按当前读事务重新计算，不能套用旧索引。
+        return writing() || publications.get() != epoch ? loader.get() : references.get(epoch, key -> loader.get());
     }
 
     /** 只缓存无关键词的热门页。游标翻页共享已发布总数，过滤搜索不占用缓存。 */
@@ -101,7 +123,7 @@ public class ArticleCache {
         });
     }
 
-    private record Rendered(PublishedArticleVO post, String html) {
+    private record Rendered(PublishedArticleVO post, List<ArticleLinkVO> mentions, String html) {
     }
 
     private record PageKey(long epoch, int page, int size) {

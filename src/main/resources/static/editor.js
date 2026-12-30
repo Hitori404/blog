@@ -1,5 +1,6 @@
 import {createRecovery} from './recovery.js';
 import {showVersions} from './versions.js';
+import {prepareCodeBlocks} from './highlight.js';
 
 const select = selector => document.querySelector(selector);
 const fields = ['title', 'summary', 'content'].map(id => select('#' + id));
@@ -28,6 +29,13 @@ let firstEdit = 0;
 let generating = false;
 let previewTimer;
 let revision = 0;
+
+// 编辑器沿用站点主题。其他标签页切换主题时，同时更新已经打开的分栏或预览。
+window.addEventListener('storage', event => {
+    if (event.key === 'theme') {
+        document.documentElement.dataset.theme = event.newValue === 'dark' ? 'dark' : 'light';
+    }
+});
 
 function displayCategory(key) {
     // 其他窗口新建分类并移动文章后，本页可能还没有对应选项。保留服务端归属，避免误显示为未分类。
@@ -209,7 +217,7 @@ function schedulePreview() {
             const html = await api('preview', {content: content.value});
             if (current !== revision) return;
             preview.innerHTML = html;
-            preview.querySelectorAll('pre code').forEach(block => hljs.highlightElement(block));
+            prepareCodeBlocks(preview, {preview: true, isCurrent: () => current === revision});
             if (!html) preview.textContent = '正文预览';
         } catch (error) {
             if (current === revision) preview.textContent = error.message;

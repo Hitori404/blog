@@ -1,17 +1,15 @@
 package com.example.blog.article.controller;
 
-import com.example.blog.article.Markdown;
-import com.example.blog.article.cache.ArticleCache;
 import com.example.blog.article.dto.DashboardQueryDTO;
 import com.example.blog.article.service.ArticleService;
 import com.example.blog.article.service.CategoryService;
 import com.example.blog.article.service.DashboardService;
 import com.example.blog.article.service.PublicCategoryService;
-import com.example.blog.article.vo.ArticleNeighborsVO;
+import com.example.blog.article.service.ReaderService;
 import com.example.blog.article.vo.ArticlePageVO;
 import com.example.blog.article.vo.PublicCategoryPageVO;
 import com.example.blog.article.vo.PublishedArticleSummaryVO;
-import com.example.blog.article.vo.PublishedArticleVO;
+import com.example.blog.article.vo.ReaderPageVO;
 import com.example.blog.common.exception.BusinessException;
 import com.example.blog.config.Administrator;
 import com.example.blog.contribution.service.SubmissionService;
@@ -41,8 +39,7 @@ class BlogController {
     private final PublicCategoryService publicCategoryService;
     private final DashboardService dashboardService;
     private final Administrator administrator;
-    private final Markdown markdown;
-    private final ArticleCache articleCache;
+    private final ReaderService readerService;
     private final SubmissionService submissions;
 
     @ModelAttribute
@@ -95,14 +92,17 @@ class BlogController {
 
     @GetMapping("/articles/{id}")
     String detail(@PathVariable long id, Model model) {
-        PublishedArticleVO post = articleService.getPublishedArticle(id);
-        ArticleNeighborsVO neighbors = articleService.getNeighbors(post);
-        model.addAttribute("previousPost", neighbors.previous());
-        model.addAttribute("nextPost", neighbors.next());
-        model.addAttribute("post", post);
+        ReaderPageVO page = readerService.getPage(id);
+        model.addAttribute("previousPost", page.neighbors().previous());
+        model.addAttribute("nextPost", page.neighbors().next());
+        model.addAttribute("post", page.post());
         model.addAttribute("byline", submissions.bylines(List.of(id)).get(id));
-        model.addAttribute("postCategory", publicCategoryService.listArticleCategories(List.of(id)).get(id));
-        model.addAttribute("html", articleCache.render(post, markdown::render));
+        model.addAttribute("postCategory", page.categoryPath().isEmpty() ? null : page.categoryPath().getLast());
+        model.addAttribute("categoryPath", page.categoryPath());
+        model.addAttribute("shelf", page.shelf());
+        model.addAttribute("mentions", page.mentions());
+        model.addAttribute("backlinks", page.backlinks());
+        model.addAttribute("html", page.html());
         return "article";
     }
 

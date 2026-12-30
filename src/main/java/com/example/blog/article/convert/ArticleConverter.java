@@ -4,6 +4,7 @@ import com.example.blog.article.dto.ArticleCreateDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.entity.Article;
 import com.example.blog.article.entity.PublishedArticle;
+import com.example.blog.article.vo.ArticleLinkVO;
 import com.example.blog.article.vo.ArticleSummaryVO;
 import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.article.vo.PublishedArticleSummaryVO;
@@ -50,6 +51,10 @@ public interface ArticleConverter {
     /** 将快照转换为公开文章详情，去掉版本号。 */
     @Mapping(target = "id", source = "articleId")
     PublishedArticleVO toPublishedVO(PublishedArticle snapshot);
+
+    /** 为引用来源提取已发布的标识、标题和摘要，不向页面传递引用来源的正文。 */
+    @Mapping(target = "id", source = "articleId")
+    ArticleLinkVO toLinkVO(PublishedArticle snapshot);
 
     /** 公开列表只包含快照的标题、摘要、标识和发布时间。 */
     @Mapping(target = "id", source = "articleId")

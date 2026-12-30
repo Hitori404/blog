@@ -20,7 +20,11 @@ public enum ContributionErrorCode implements ErrorCode {
     /** 空稿不能进入审核队列。 */
     EMPTY(4005, "请填写正文后再提交审核", HttpStatus.BAD_REQUEST),
     /** 自动任务重复使用相同标识提交不同稿件。 */
-    REUSED_KEY(4006, "该投稿标识已用于其他内容，请核对已有稿件", HttpStatus.CONFLICT);
+    REUSED_KEY(4006, "该投稿标识已用于其他内容，请核对已有稿件", HttpStatus.CONFLICT),
+    /** 分类包含其他作者的稿件或管理员维护的独立文章。 */
+    SHARED_CATEGORY(4007, "此分类有其他作者或管理员的文章，不能删除", HttpStatus.CONFLICT),
+    /** 授权的顶层目录已被删除、移动或改名。 */
+    CATEGORY_ROOT_MISSING(4008, "找不到顶层分类 codex，请联系管理员检查", HttpStatus.CONFLICT);
 
     private final int code;
     private final String message;

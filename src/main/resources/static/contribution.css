@@ -29,6 +29,10 @@
 }
 .contributions textarea { resize: vertical; }
 .contributions .source,.contributions #issued textarea { font-family: Consolas, monospace; font-size: 15px; }
+.contributions .category-note { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.contributions .category-note + label { margin-top: 18px; }
+.contributions dialog .danger { margin-right: auto; }
+.contributions dialog .hint { overflow-wrap: anywhere; }
 .contributions details { margin: 18px 0; }
 .contributions summary { color: var(--accent); cursor: pointer; }
 .contributions details pre { white-space: pre-wrap; overflow-wrap: anywhere; }

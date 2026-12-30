@@ -4,6 +4,7 @@ import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.contribution.dto.PublishDTO;
 import com.example.blog.contribution.dto.ReturnDTO;
 import com.example.blog.contribution.dto.SubmissionCreateDTO;
+import com.example.blog.contribution.dto.SubmissionSubmitDTO;
 import com.example.blog.contribution.vo.BylineVO;
 import com.example.blog.contribution.vo.SubmissionVO;
 
@@ -24,8 +25,8 @@ public interface SubmissionService {
     /** 保存草稿或退回稿，待审和已发布原稿只读。 */
     SubmissionVO update(String username, long id, ArticleUpdateDTO dto);
 
-    /** 非空稿件送审后禁止修改。 */
-    SubmissionVO submit(String username, long id, long version);
+    /** 非空稿件按版本送审，授权账号可指定分类建议，送审后禁止修改原稿。 */
+    SubmissionVO submit(String username, long id, SubmissionSubmitDTO dto);
 
     /** 管理员从第 1 页起查询待审核稿件，每页最多 30 篇。 */
     List<SubmissionVO> listPending(int page);

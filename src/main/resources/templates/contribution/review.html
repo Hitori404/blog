@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:with="markdownEditor=true">
 <head th:replace="~{layout :: head('审核稿件', ${_csrf})}"></head>
 <body class="contributions">
 <header th:replace="~{contribution/nav :: bar(true)}"></header>
@@ -16,14 +16,18 @@
     <details><summary>查看 Markdown 原文</summary><pre th:text="${item.content}"></pre></details>
     <div class="prose" th:utext="${html}"></div>
   </article>
-  <form class="panel manuscript" id="review" method="post" th:attr="data-id=${item.id},data-version=${item.version}">
+  <form class="panel manuscript" id="review" method="post"
+        th:attr="data-id=${item.id},data-version=${item.version},data-category=${item.categoryId},data-author=${item.username}">
     <label>发布到<select th:replace="~{admin/categories :: picker}"></select></label>
+    <small class="category-note" id="category-note" hidden></small>
     <label>修改意见<textarea name="reason" rows="3" maxlength="500" placeholder="退回时必填，仅作者可见"></textarea></label>
     <p class="error" id="feedback" role="alert" hidden></p>
     <div class="actions"><button class="btn secondary" type="submit" value="return">退回修改</button>
       <button class="btn" type="submit" value="publish">通过并发布</button></div>
   </form>
 </main>
+<script defer src="/vendor/highlight.min.js"></script>
 <script defer src="/admin.js"></script>
 <script defer src="/contribution.js"></script>
+<script type="module" src="/review.js"></script>
 </body></html>

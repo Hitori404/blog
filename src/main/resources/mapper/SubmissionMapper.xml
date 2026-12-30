@@ -14,9 +14,16 @@
             <when test="_parameter.containsKey('offset')">NULL AS summary, NULL AS content,</when>
             <otherwise>s.summary, s.content,</otherwise>
         </choose>
-        s.status, s.reason, s.version, s.updated_at, s.article_id, p.article_id IS NOT NULL AS visible
+        s.status, s.reason, s.version, s.updated_at, s.article_id, p.article_id IS NOT NULL AS visible,
+        CASE WHEN s.username = 'codex' THEN
+            CASE WHEN s.article_id IS NOT NULL THEN article.category_id
+                 WHEN parent.name = 'codex' AND parent.parent_id IS NULL THEN suggestion.id END
+        END AS category_id
         FROM submission s JOIN blog_author a ON a.username = s.username
         LEFT JOIN published_article p ON p.article_id = s.article_id
+        LEFT JOIN article ON article.id = s.article_id
+        LEFT JOIN article_category suggestion ON suggestion.id = s.suggested_category_id
+        LEFT JOIN article_category parent ON parent.id = suggestion.parent_id
     </sql>
     <select id="getOwn" resultType="com.example.blog.contribution.vo.SubmissionVO">
         <include refid="view"/> WHERE s.id = #{id} AND s.username = #{username}
@@ -36,6 +43,22 @@
     <select id="lockPending" resultType="com.example.blog.contribution.entity.Submission">
         SELECT id, username, title, summary, content, status, version
         FROM submission WHERE id = #{id} AND status = 'PENDING' FOR UPDATE
+    </select>
+    <!-- 正式文章未必来自投稿，不能用投稿表或公开快照表作为检查范围。 -->
+    <select id="hasOtherArticles" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM article a WHERE a.category_id = #{categoryId}
+              AND NOT EXISTS (
+                  SELECT 1 FROM submission s WHERE s.article_id = a.id AND s.username = #{username}
+              )
+        )
+    </select>
+    <!-- 按文章、快照的顺序与撤回互斥，稿件和文章的关联由发布事务建立后不可替换。 -->
+    <select id="lockPublishedArticle" resultType="long">
+        SELECT a.id FROM submission s JOIN article a ON a.id = s.article_id
+        JOIN published_article p ON p.article_id = a.id
+        WHERE s.id = #{id} AND s.username = #{username} AND s.status = 'PUBLISHED'
+        FOR UPDATE OF a, p
     </select>
     <select id="listBylines" resultType="com.example.blog.contribution.vo.BylineVO">
         SELECT s.article_id, a.display_name FROM submission s

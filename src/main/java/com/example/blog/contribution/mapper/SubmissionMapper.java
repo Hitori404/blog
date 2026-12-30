@@ -30,6 +30,12 @@ public interface SubmissionMapper extends BaseMapper<Submission> {
     /** 审核时锁定待审稿，返回 null 表示稿件已离开队列。 */
     Submission lockPending(@Param("id") long id);
 
+    /** 分类加锁后检查是否关联非本人文章，包含已撤回稿和管理员独立创建的草稿。 */
+    boolean hasOtherArticles(@Param("categoryId") long categoryId, @Param("username") String username);
+
+    /** 按归属锁定本人已公开稿件的文章，撤回或无权访问时返回 null。 */
+    Long lockPublishedArticle(@Param("username") String username, @Param("id") long id);
+
     /** 按文章标识批量查询公开署名，不包含任何私有字段。 */
     List<BylineVO> listBylines(@Param("ids") List<Long> ids);
 }

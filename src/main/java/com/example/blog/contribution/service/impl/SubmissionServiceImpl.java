@@ -11,10 +11,12 @@ import com.example.blog.contribution.convert.SubmissionConverter;
 import com.example.blog.contribution.dto.PublishDTO;
 import com.example.blog.contribution.dto.ReturnDTO;
 import com.example.blog.contribution.dto.SubmissionCreateDTO;
+import com.example.blog.contribution.dto.SubmissionSubmitDTO;
 import com.example.blog.contribution.entity.Submission;
 import com.example.blog.contribution.enums.ContributionErrorCode;
 import com.example.blog.contribution.enums.SubmissionStatus;
 import com.example.blog.contribution.mapper.SubmissionMapper;
+import com.example.blog.contribution.service.AuthorCategoryService;
 import com.example.blog.contribution.service.SubmissionService;
 import com.example.blog.contribution.vo.BylineVO;
 import com.example.blog.contribution.vo.SubmissionVO;
@@ -37,6 +39,7 @@ public class SubmissionServiceImpl implements SubmissionService {
     private final SubmissionMapper submissions;
     private final SubmissionConverter converter;
     private final ArticleService articles;
+    private final AuthorCategoryService categories;
 
     /** {@inheritDoc} */
     @Override
@@ -90,14 +93,17 @@ public class SubmissionServiceImpl implements SubmissionService {
     /** {@inheritDoc} */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SubmissionVO submit(String username, long id, long version) {
+    public SubmissionVO submit(String username, long id, SubmissionSubmitDTO dto) {
         SubmissionVO current = getOwn(username, id);
         if (current.content().isBlank()) {
             throw new BusinessException(ContributionErrorCode.EMPTY);
         }
         Submission changes = new Submission();
         changes.setStatus(SubmissionStatus.PENDING);
-        saveAuthorChanges(current, version, changes);
+        if (dto.categoryName() != null) {
+            changes.setSuggestedCategoryId(categories.resolveCategory(username, dto.categoryName()));
+        }
+        saveAuthorChanges(current, dto.version(), changes);
         log.info("稿件已送审，submissionId={}", id);
         return getOwn(username, id);
     }
@@ -109,7 +115,9 @@ public class SubmissionServiceImpl implements SubmissionService {
         }
         LambdaUpdateWrapper<Submission> condition = advance(current.id(), version)
                 .eq(Submission::getUsername, current.username()).eq(Submission::getStatus, current.status())
-                .set(changes.getStatus() == SubmissionStatus.PENDING, Submission::getReason, null);
+                .set(changes.getStatus() == SubmissionStatus.PENDING, Submission::getReason, null)
+                .set(changes.getStatus() == SubmissionStatus.PENDING && changes.getSuggestedCategoryId() == null,
+                        Submission::getSuggestedCategoryId, null);
         checkUpdated(submissions.update(changes, condition));
     }
 

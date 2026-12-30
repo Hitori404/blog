@@ -3,8 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
 const { BLOG_URL, BLOG_AUTHOR, BLOG_AUTHOR_PASSWORD, BLOG_AUTHOR_TOKEN } = process.env;
-const [file, key] = process.argv.slice(2);
 const submissions = '/api/author/submissions';
+const categories = '/api/author/categories';
+const usage = '用法为 node scripts/submit.mjs <文章.md> [投稿标识] [--category 名称]，' +
+    '或 --list、--categories、--create-category 名称、--rename-category 分类ID 版本 新名称、' +
+    '--delete-category 分类ID 版本、--move 稿件ID 原分类ID或null 目标分类ID';
 let cookie;
 let csrf;
 
@@ -58,10 +61,10 @@ async function login() {
     csrf = await pageToken('/author');
 }
 
-async function api(path, body, requestKey) {
+async function api(path, body, requestKey, method = body ? 'POST' : 'GET') {
     const headers = {'Content-Type': 'application/json'};
     if (requestKey) headers['Idempotency-Key'] = requestKey;
-    const response = await request(path, {method: body ? 'POST' : 'GET', headers, body: JSON.stringify(body)});
+    const response = await request(path, {method, headers, body: JSON.stringify(body)});
     const result = await response.json().catch(() => null);
     if (!response.ok || result?.code !== 0) {
         throw new Error('投稿接口返回 HTTP ' + response.status + '，业务码 ' + (result?.code ?? '未知'));
@@ -69,11 +72,59 @@ async function api(path, body, requestKey) {
     return result.data;
 }
 
+function positive(value) {
+    if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) throw new Error(usage);
+    return Number(value);
+}
+
+function categoryName(value) {
+    const name = value.trim();
+    if (!name || name.length > 50 || /[\/\\\x00-\x1f\x7f]/.test(name)) {
+        throw new Error('分类名称应为 1 至 50 个字符，不能包含路径分隔符或控制字符');
+    }
+    return name;
+}
+
+function managementCommand([command, first, second, third, ...extra]) {
+    if (extra.length) throw new Error(usage);
+    if (command === '--list' && first === undefined) {
+        return async () => (await api(submissions)).map(({id, title, status, visible, categoryId}) =>
+            ({id, title, status, visible, categoryId}));
+    }
+    if (command === '--categories' && first === undefined) return () => api(categories);
+    if (command === '--create-category' && first && second === undefined) {
+        const name = categoryName(first);
+        return () => api(categories, {name});
+    }
+    if (command === '--rename-category' && third) {
+        const path = categories + '/' + positive(first);
+        const body = {name: categoryName(third), version: positive(second)};
+        return () => api(path, body, undefined, 'PUT');
+    }
+    if (command === '--delete-category' && second && third === undefined) {
+        const path = categories + '/' + positive(first) + '?version=' + positive(second);
+        return () => api(path, undefined, undefined, 'DELETE');
+    }
+    if (command === '--move' && third) {
+        const path = submissions + '/' + positive(first) + '/category';
+        const body = {previousId: second === 'null' ? null : positive(second), targetId: positive(third)};
+        return () => api(path, body, undefined, 'PUT');
+    }
+    throw new Error(usage);
+}
+
 async function run() {
-    if (!file) throw new Error('用法为 node scripts/submit.mjs <文章.md> [投稿标识] 或 node scripts/submit.mjs --list');
+    const [file, ...args] = process.argv.slice(2);
+    if (!file) throw new Error(usage);
     siteOrigin();
     let draft;
-    if (file !== '--list') {
+    let key;
+    let suggestion;
+    const command = file.startsWith('--') && managementCommand([file, ...args]);
+    if (!command) {
+        if (args.at(-2) === '--category') suggestion = categoryName(args.splice(-2)[1]);
+        if (args.length > 1 || args[0]?.startsWith('--')) throw new Error(usage);
+        [key] = args;
         const markdown = (await readFile(file, 'utf8')).trimStart().replaceAll('\r\n', '\n');
         const [heading, ...lines] = markdown.split('\n');
         const title = heading.match(/^#\s+(.+)$/)?.[1].trim();
@@ -86,18 +137,17 @@ async function run() {
     }
     await login();
     try {
-        if (!draft) {
-            const items = await api(submissions);
-            console.log(JSON.stringify(items.map(({id, title, status, visible}) => ({id, title, status, visible}))));
+        if (command) {
+            console.log(JSON.stringify(await command()));
             return;
         }
         const requestKey = key || createHash('sha256').update(JSON.stringify(draft)).digest('hex');
         let item = await api(submissions, draft, requestKey);
         if (item.status === 'DRAFT') {
-            item = await api(submissions + '/' + item.id + '/submit', {version: item.version});
+            item = await api(submissions + '/' + item.id + '/submit', {version: item.version, categoryName: suggestion});
         }
         if (!['PENDING', 'PUBLISHED'].includes(item.status)) throw new Error('稿件已退回，请在投稿区查看修改意见');
-        console.log(JSON.stringify({id: item.id, status: item.status, version: item.version}));
+        console.log(JSON.stringify({id: item.id, status: item.status, version: item.version, categoryId: item.categoryId}));
     } finally {
         if (csrf) {
             await request('/admin/logout', {method: 'POST'}).catch(() => console.error('会话未能主动注销'));

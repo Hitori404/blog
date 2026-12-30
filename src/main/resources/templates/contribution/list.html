@@ -5,7 +5,10 @@
 <header th:replace="~{contribution/nav :: bar(${review})}"></header>
 <main class="wrap">
   <div class="section-head"><h1 th:text="${review ? '待审核稿件' : '我的投稿'}"></h1>
-    <a th:unless="${review}" class="btn" href="/author/editor"><i data-icon="write"></i>写稿</a>
+    <div th:unless="${review}" class="actions">
+      <button th:if="${authorCategories != null}" id="manage-categories" class="text-link">管理分类</button>
+      <a class="btn" href="/author/editor"><i data-icon="write"></i>写稿</a>
+    </div>
   </div>
   <p class="success" role="status" th:if="${param.submitted != null and !review}">已提交审核，管理员通过后将公开。</p>
   <p class="success" role="status" th:if="${param.returned != null and review}">稿件已退回作者。</p>
@@ -26,6 +29,8 @@
       </div>
       <div class="actions">
         <a th:if="${item.visible}" class="text-link" th:href="@{/articles/{id}(id=${item.articleId})}">公开文章</a>
+        <button th:if="${item.visible and authorCategories != null}" class="text-link change-category"
+                th:attr="data-id=${item.id},data-category=${item.categoryId}">换分类</button>
         <a th:if="${review}" class="btn secondary" th:href="@{/admin/reviews/{id}(id=${item.id})}">审核</a>
         <a th:unless="${review}" class="text-link" th:href="@{/author/editor(id=${item.id})}"
            th:text="${item.editable() ? '编辑' : '查看原稿'}"></a>
@@ -38,4 +43,40 @@
     <a th:if="${items.size() == 30}" th:href="|?page=${page + 1}|">下一页</a>
   </nav>
 </main>
+<th:block th:if="${authorCategories != null}">
+  <dialog id="author-categories" aria-labelledby="manage-title">
+    <form method="post">
+      <h2 id="manage-title">管理 codex 子分类</h2>
+      <label>子分类<select name="category">
+        <option value="">＋ 新建子分类</option>
+        <option th:each="category : ${authorCategories}" th:value="${category.id}"
+                th:attr="data-version=${category.version}" th:text="${category.name}"></option>
+      </select></label>
+      <label>分类名称<input name="name" required maxlength="50" placeholder="输入分类名称"></label>
+      <p class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button class="danger" type="button" value="delete" hidden>删除分类</button>
+        <button type="button" class="btn secondary dismiss">取消</button>
+        <button class="btn" type="submit" value="save">创建</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="change-category" aria-labelledby="change-title">
+    <form method="post">
+      <h2 id="change-title">更换文章分类</h2>
+      <p class="hint"></p>
+      <label>移到<select name="targetId" required>
+        <option value="">选择 codex 子分类</option>
+        <option th:each="category : ${authorCategories}" th:value="${category.id}" th:text="${category.name}"></option>
+      </select></label>
+      <small th:if="${authorCategories.isEmpty()}" class="category-note">请先在「管理分类」中新建子分类。</small>
+      <p class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn secondary dismiss">取消</button>
+        <button class="btn" type="submit" th:disabled="${authorCategories.isEmpty()}">确认移动</button>
+      </div>
+    </form>
+  </dialog>
+  <script defer src="/contribution.js"></script>
+</th:block>
 </body></html>

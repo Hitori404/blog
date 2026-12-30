@@ -1,5 +1,6 @@
 package com.example.blog.article.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.blog.article.cache.ArticleCache;
 import com.example.blog.article.convert.CategoryConverter;
@@ -42,6 +43,20 @@ public class CategoryServiceImpl implements CategoryService {
 
     /** {@inheritDoc} */
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<CategoryVO> lockBranch(String rootName, Long childId) {
+        return converter.toVOList(categoryMapper.lockBranch(rootName, childId));
+    }
+
+    /** {@inheritDoc} 仅更新名称和版本，不改变父子关系，无需锁定其他分支。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CategoryVO renameCategory(long id, String name, long version) {
+        return saveCategory(id, version, Wrappers.<Category>lambdaUpdate().set(Category::getName, name));
+    }
+
+    /** {@inheritDoc} */
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public CategoryVO createCategory(CategoryCreateDTO dto) {
         lockCategory(dto.parentId());
@@ -76,12 +91,15 @@ public class CategoryServiceImpl implements CategoryService {
             }
             ancestor = requireCategory(tree, ancestor).getParentId();
         }
+        return saveCategory(id, dto.version(), Wrappers.<Category>lambdaUpdate()
+                .set(Category::getName, dto.name()).set(Category::getParentId, dto.parentId())
+                .set(dto.visible() != null, Category::isVisible, dto.visible()));
+    }
+
+    private CategoryVO saveCategory(long id, long version, LambdaUpdateWrapper<Category> changes) {
         try {
-            int affected = categoryMapper.update(Wrappers.<Category>lambdaUpdate()
-                    .eq(Category::getId, id).eq(Category::getVersion, dto.version())
-                    .set(Category::getName, dto.name()).set(Category::getParentId, dto.parentId())
-                    .set(dto.visible() != null, Category::isVisible, dto.visible())
-                    .set(Category::getVersion, dto.version() + 1));
+            int affected = categoryMapper.update(changes.eq(Category::getId, id)
+                    .eq(Category::getVersion, version).set(Category::getVersion, version + 1));
             if (affected != 1) {
                 throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
             }

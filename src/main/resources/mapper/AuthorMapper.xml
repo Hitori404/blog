@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.blog.contribution.mapper.AuthorMapper">
+    <select id="listAuthors" resultType="com.example.blog.contribution.vo.AuthorVO">
+        SELECT username, display_name, enabled, token_hash IS NOT NULL AS has_token
+        FROM blog_author ORDER BY username
+    </select>
+    <update id="disable">
+        UPDATE blog_author SET enabled = FALSE, token_hash = NULL, session_version = session_version + 1
+        WHERE username = #{username}
+    </update>
+</mapper>

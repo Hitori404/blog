@@ -250,6 +250,14 @@ dialog .actions { justify-content: end; }
 .admin-row { border-top: 1px solid var(--line); padding: 20px 0; gap: 24px; }
 .row-title { font-weight: 650; font-size: 17px; }
 .metadata { margin-top: 6px; gap: 14px; flex-wrap: wrap; }
+.byline { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); min-width: 0; }
+.byline b { display: grid; place-items: center; background: var(--wash); color: var(--accent);
+    border-radius: 50%; width: 24px; height: 24px; flex: none; }
+.byline span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.post-meta .byline { max-width: 40%; flex-shrink: 0; }
+@media (min-width: 651px) {
+    [data-layout=list] .post-meta .byline { max-width: 100%; }
+}
 .admin-row .actions { flex-shrink: 0; gap: 18px; color: var(--muted); font-size: 14px; }
 #toast { position: fixed; z-index: 5; bottom: 32px; left: 50%; transform: translateX(-50%); padding: 12px 22px; border-radius: 12px; background: #132847; color: #fff; box-shadow: var(--shadow); width: max-content; max-width: 90%; }
 .workspace .wrap { width: min(1390px,94%); }

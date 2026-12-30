@@ -14,6 +14,7 @@
     </div>
     <h1 class="article-title" th:text="${post.title}"></h1>
     <div class="metadata">
+      <span th:replace="~{layout :: byline(${byline})}"></span>
       <time th:datetime="${post.publishedAt}"><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy 年 MM 月 dd 日')}"></span></time>
       <a class="post-category" th:if="${postCategory != null}" th:href="@{/categories/{id}(id=${postCategory.id})}" th:text="${postCategory.name}"></a>
       <span id="reading-time"></span>

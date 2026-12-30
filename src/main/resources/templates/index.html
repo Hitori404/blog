@@ -28,6 +28,7 @@
   <div th:fragment="cards" class="posts" id="posts">
     <article class="post-card" th:each="post : ${posts.items}" th:with="folder=${postCategories[post.id]}">
       <div class="post-meta">
+        <span th:replace="~{layout :: byline(${bylines[post.id]})}"></span>
         <time><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy.MM.dd')}"></span></time>
         <a th:if="${folder != null}" class="post-category" th:href="@{/categories/{id}(id=${folder.id})}"
            th:text="${folder.name}" th:title="${folder.name}"></a>

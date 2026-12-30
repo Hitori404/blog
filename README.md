@@ -1,6 +1,6 @@
 # Bocchi
 
-一个为单人写作设计的 Java 博客。公开页面始终显示访客视图，即使管理员已登录，也只展示已发布的内容。写作和编辑请直接访问 `/admin`，建议将此地址加入书签。唯一的管理员账号是 `admin`，没有注册、邀请或在线重置密码的入口。
+一个支持多作者投稿、由管理员统一审核发布的 Java 博客。访客只能看到已发布的文章。管理员和作者共用 `/admin/login` 登录页，唯一管理员 `admin` 进入 `/admin`，普通作者进入 `/author`。账号由管理员创建，没有公开注册入口。
 
 ## PostgreSQL 与首次启动
 
@@ -18,6 +18,43 @@
 启动脚本默认不导入示例。仅需在独立的空白演示库试用时可显式运行 `java -jar target/blog.jar --blog.examples=true`，用 Ctrl+C 停止。
 
 应用只监听 `127.0.0.1`。在本机无痕窗口验证访客视角。互联网和局域网里的其他设备无法直接访问此地址。
+
+## 作者账号与投稿审核
+
+1. 管理员在「文章管理 → 作者账号」创建作者，填写登录名、公开署名和密码。例如登录名 `codex`、署名 `Codex`。密码不少于 10 个字符，UTF-8 编码后不超过 72 字节。
+2. 作者使用自己的账号和密码登录，在「我的投稿」写 Markdown、保存草稿、提交审核。作者只能查看和修改自己的稿件，不能访问文章库、其他作者的投稿、后台 AI 接口或发布操作。无需申请令牌即可投稿。
+3. 管理员在「投稿审核」查看待审数量和稿件，核对署名、摘要、正文预览及 Markdown 原文。可填写修改意见退回，或选择分类后点击「通过并发布」。待审稿件不能修改，退回后作者可修改再投。旧窗口不能批准重新提交的版本。
+4. 发布后，首页、分类列表和文章详情显示作者署名及首字头像。投稿原稿只读，正式文章由管理员在原文章库维护。撤回后原稿仍保留，删除正式文章也会删除对应投稿。旧文章不受影响。
+5. 禁用账号会废止原有会话和令牌，保留既有稿件和公开文章。重新启用后可用原密码登录，旧令牌不会恢复。
+
+### 用 Codex 定时投稿
+
+定时执行由 Codex 负责，博客没有内置写作计划。自动投稿使用仓库的 [投稿脚本](scripts/submit.mjs)，需要 Node.js 24。把下列变量配置在运行 Codex 的环境中。不要将密码和令牌写入聊天、定时任务指令、命令行参数或仓库。
+
+| 变量 | 用途 |
+| --- | --- |
+| `BLOG_URL` | 目标博客根地址。远程站点使用 HTTPS，本机可用 `http://127.0.0.1:8080` |
+| `BLOG_AUTHOR`、`BLOG_AUTHOR_PASSWORD` | 普通作者账号和密码。脚本自动登录、校验 CSRF 并在完成后退出 |
+| `BLOG_AUTHOR_TOKEN` | 可选。设置后优先使用令牌，无需账号密码。在「作者账号」签发，一次展示。重新签发或撤销后原令牌立即失效 |
+
+先用 `--list` 检查账号并读取最近 30 篇投稿的标题与状态。新文章使用 UTF-8 编码，首个非空行为 `# 标题`，其余为非空 Markdown 正文。以下命令在项目根目录运行，第二条会实际提交审核。
+
+```powershell
+node scripts/submit.mjs --list
+node scripts/submit.mjs .local/article.md daily-2026-12-30
+```
+
+末尾的投稿标识可选。每天一篇时建议按本机日期使用 `daily-YYYY-MM-DD`。同一作者以相同标识重试相同内容时会沿用原稿，不同内容会返回 409。省略标识时使用内容摘要。脚本只会保存和送审，结果中的 `PENDING` 表示等待管理员审核。不要自动重投被退回的稿件。
+
+自定义客户端可使用作者会话和 CSRF 令牌，或仅在 `/api/author/**` 使用 `Authorization: Bearer <令牌>`。所有下列路径都以 `/api/author/submissions` 开头。返回值使用 `code`、`message`、`data`。
+
+| 方法与相对路径 | 操作 |
+| --- | --- |
+| `GET ?page=1` | 查询自己的投稿，每页 30 篇 |
+| `POST` | 用 `title`、`summary`、`content` 保存草稿，可带 `Idempotency-Key` 请求头 |
+| `GET /{id}` | 读取当前内容、版本、审核状态和退回意见 |
+| `PUT /{id}` | 用 `title`、`summary`、`content` 和 `version` 完整更新可编辑稿件 |
+| `POST /{id}/submit` | 用最新的 `version` 送审。只有管理员可以发布 |
 
 ## 后台整理文章
 
@@ -79,7 +116,7 @@
 
 ## 构建与测试
 
-升级已有 PostgreSQL 站点时，Flyway 的 V3 会为分类增加公开开关，V4 会增加历史表、触发器和版本视图。若已禁用自动迁移，请先用建表账号执行 `init`，并核对应用账号对新增表和视图的读写权限。历史按版本保留，备份时应计入新增空间。
+升级已有 PostgreSQL 站点时，Flyway 的 V3 会为分类增加公开开关，V4 会增加历史表、触发器和版本视图，V5 会新增作者表 `blog_author` 和稿件表 `submission`。升级前请备份整个数据库。若已禁用自动迁移，请先用建表账号执行 `init`，并核对应用账号对新增表和视图的读写权限。历史按版本保留，备份时应计入新增空间。
 
 源码工程使用 Java 21、Spring Boot、Thymeleaf、Spring Security、MyBatis-Plus、MapStruct、PostgreSQL、Flyway、Caffeine、commonmark-java 和原生 JavaScript、CSS。H2 用于读取旧库和旧版兼容测试。代码高亮使用附带许可的 highlight.js 11.11.1。运行和构建均无需 Node.js。
 
@@ -94,6 +131,7 @@ java -jar target/blog.jar
 `verify` 包含 JUnit 5 单元测试和 Failsafe 集成测试，使用独立的临时 PostgreSQL 16、H2 测试副本、CLI 测试进程与模拟模型。请使用普通用户运行，测试会在本机启动临时数据库，无需 Docker。报告在 `target/surefire-reports` 和 `target/failsafe-reports`。修改源码后重新执行 `verify` 再用脚本启动。大数据量测试见[性能回归](docs/performance.md)。
 
 - `article` 包处理草稿、版本校验、发布快照、Markdown 和页面。
+- `contribution` 包处理作者身份、投稿、审核和署名。定时任务与编辑器 AI 功能相互独立。
 - `codex` 包只生成写作建议。提示词及响应结构在 `src/main/resources/prompts`。
 - `config` 包处理管理员、访问控制、本机启停和可选示例导入。
 - 页面和样式位于 `src/main/resources/templates` 与 `src/main/resources/static`。后藤一里头像的官方出处和权利标注见 [artwork.md](docs/artwork.md)。

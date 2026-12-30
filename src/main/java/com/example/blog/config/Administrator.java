@@ -4,7 +4,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -21,7 +20,7 @@ import java.util.HexFormat;
 /** 唯一管理员 admin。初次设置要求持有本机初始化码，不接受账号创建或在线重置。 */
 @Slf4j
 @Component
-public class Administrator implements UserDetailsService {
+public class Administrator {
     private final Path hashFile;
     private final Path setupFile;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(12);
@@ -78,7 +77,6 @@ public class Administrator implements UserDetailsService {
     }
 
     /** 仅允许固定管理员名，未初始化或账号不匹配时抛出用户名不存在异常。 */
-    @Override
     public UserDetails loadUserByUsername(String username) {
         if (needsSetup() || !"admin".equals(username)) {
             throw new UsernameNotFoundException("账号不可用");

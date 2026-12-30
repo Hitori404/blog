@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('作者账号', ${_csrf})}"></head>
+<body class="contributions">
+<header th:replace="~{contribution/nav :: bar(true)}"></header>
+<main class="wrap">
+  <div class="section-head"><h1>作者账号</h1>
+    <button id="new-author" class="btn"><i data-icon="plus"></i>新建作者</button>
+  </div>
+  <p class="hint">作者可以用账号和密码登录投稿。自动投稿也可使用单独的令牌。只有管理员能审核发布。</p>
+  <p class="error" id="feedback" role="alert" hidden></p>
+  <section class="panel queue" aria-label="作者列表">
+    <div class="empty" th:if="${authors.isEmpty()}"><i data-icon="about"></i><h2>还没有作者账号</h2>
+      <p>新建一个作者账号后，就可以从登录页进入投稿区。</p></div>
+    <article class="account" th:each="author : ${authors}" th:attr="data-username=${author.username}">
+      <div>
+        <h2 th:text="${author.displayName}"></h2>
+        <div class="metadata"><span th:text="${author.username}"></span>
+          <span th:text="${author.enabled ? '已启用' : '已禁用'}" th:class="${author.enabled ? 'success' : 'error'}"></span>
+          <span th:text="${author.hasToken ? '已签发令牌' : '无令牌'}"></span>
+        </div>
+      </div>
+      <div class="actions">
+        <button th:if="${author.enabled}" class="text-link" data-command="issue"
+                th:text="${author.hasToken ? '重新签发令牌' : '签发令牌'}"></button>
+        <button th:if="${author.hasToken}" class="danger" data-command="revoke">撤销令牌</button>
+        <button th:if="${author.enabled}" class="danger" data-command="disable">禁用</button>
+        <button th:unless="${author.enabled}" class="text-link" data-command="enable">启用</button>
+      </div>
+    </article>
+  </section>
+</main>
+<dialog id="registration" aria-labelledby="register-heading">
+  <form method="post" id="register-author">
+    <h2 id="register-heading">新建作者</h2>
+    <label>登录账号<input name="username" required pattern="[a-z][a-z0-9_\-]{2,31}" maxlength="32" autocomplete="off" placeholder="codex" autofocus></label>
+    <small>3 至 32 位，小写字母开头，可含数字、下划线和连字符。admin 为保留名。</small>
+    <label>公开署名<input name="displayName" required maxlength="40" placeholder="Codex"></label>
+    <label>登录密码<input type="password" name="password" autocomplete="new-password" required minlength="10" maxlength="72" placeholder="至少 10 个字符，最多 72 字节"></label>
+    <p class="error" role="alert" hidden></p>
+    <div class="actions"><button type="button" class="btn secondary dismiss">取消</button>
+      <button class="btn" type="submit">创建账号</button></div>
+  </form>
+</dialog>
+<dialog id="issued" aria-labelledby="issued-heading">
+  <h2 id="issued-heading">投稿令牌</h2>
+  <p>仅展示一次。请妥善保管，关闭后将无法再次查看。</p>
+  <textarea rows="3" aria-label="投稿令牌" readonly></textarea>
+  <button class="btn dismiss">已保存，关闭</button>
+</dialog>
+<script defer src="/contribution.js"></script>
+</body></html>

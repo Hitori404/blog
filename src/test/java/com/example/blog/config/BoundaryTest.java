@@ -4,6 +4,7 @@ import com.example.blog.article.enums.ArticleErrorCode;
 import com.example.blog.codex.enums.CodexErrorCode;
 import com.example.blog.common.exception.CommonErrorCode;
 import com.example.blog.common.exception.ErrorCode;
+import com.example.blog.contribution.enums.ContributionErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
@@ -20,10 +21,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** 检查各模块共享的请求边界约束。 */
 class BoundaryTest {
     @Test
-    @DisplayName("通用、文章和 Codex 错误码全局唯一且不与成功码重复")
+    @DisplayName("通用、文章、投稿和 Codex 错误码全局唯一且不与成功码重复")
     void uniqueErrors() {
         Stream<ErrorCode> errors = Stream.of(CommonErrorCode.values(), ArticleErrorCode.values(),
-                CodexErrorCode.values()).flatMap(Arrays::stream);
+                CodexErrorCode.values(), ContributionErrorCode.values()).flatMap(Arrays::stream);
         assertThat(errors.map(ErrorCode::getCode).toList()).doesNotHaveDuplicates().doesNotContain(0);
     }
 

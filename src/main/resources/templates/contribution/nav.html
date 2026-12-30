@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<header th:fragment="bar(adminView)" class="site-header">
+  <div class="wrap nav">
+    <a href="/" class="brand" aria-label="博客首页"><th:block th:replace="~{layout :: siteNameMark}"></th:block></a>
+    <nav th:if="${adminView}" aria-label="后台导航">
+      <a href="/admin">文章管理</a><a href="/admin/reviews">投稿审核</a><a href="/admin/authors">作者账号</a>
+    </nav>
+    <a th:unless="${adminView}" href="/author">我的投稿</a>
+    <div class="actions">
+      <button id="theme" class="round" title="切换主题" aria-label="切换主题"><i data-icon="moon"></i><i data-icon="sun"></i></button>
+      <form th:action="@{/admin/logout}" method="post"><button class="round" title="退出登录" aria-label="退出登录"><i data-icon="logout"></i></button></form>
+    </div>
+  </div>
+</header>
+</body></html>

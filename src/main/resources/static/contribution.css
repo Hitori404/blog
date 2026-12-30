@@ -1,0 +1,51 @@
+.contribution-links { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.contribution-links a { display: flex; align-items: center; gap: 11px; padding: 10px 13px;
+    color: var(--muted); font-size: 14px; border-radius: 10px; }
+.contribution-links a:hover { background: var(--wash); color: var(--accent); }
+.contribution-links small { margin-left: auto; color: var(--accent); font-weight: 600; }
+.contributions .wrap { width: min(960px,92%); }
+.contributions .nav { gap: 30px; }
+.contributions .nav nav { display: flex; gap: 24px; }
+.contributions h1 { font-size: 24px; }
+.contributions h2 { font-size: 18px; }
+.contributions .hint, .contributions #feedback, .contributions [role=status] { margin-bottom: 18px; }
+.contributions .hint { color: var(--muted); }
+.contributions .danger { color: var(--error); }
+.contributions .panel { padding: 0 clamp(16px,4vw,34px); border: 1px solid var(--line); }
+.queue article { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 0; }
+.queue article + article { border-top: 1px solid var(--line); }
+.queue article > div:first-child { min-width: 0; }
+.contributions .actions { flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; gap: 16px; font-size: 14px; }
+.contributions .metadata { gap: 10px; }
+.contributions .badge { color: var(--accent); background: var(--wash); border-radius: 8px; padding: 3px 10px; }
+.contributions .feedback { padding: 12px 18px; background: var(--wash); border-radius: 10px; margin: 12px 0; white-space: pre-wrap; }
+.contributions .manuscript { padding-block: 24px; margin-bottom: 20px; }
+.contributions .manuscript h2 { font-size: 26px; margin: 14px 0; }
+.contributions label { display: block; color: var(--muted); font-size: 14px; font-weight: 600; }
+.contributions label + label, .contributions small + label, .contributions form .actions { margin-top: 18px; }
+.contributions input,.contributions textarea,.contributions select {
+    display: block; width: 100%; border: 1px solid var(--line); border-radius: 10px; margin: 6px 0;
+    padding: 10px 14px; background: var(--bg); color: var(--text); font: inherit; font-size: 15px; font-weight: 400;
+}
+.contributions textarea { resize: vertical; }
+.contributions .source,.contributions #issued textarea { font-family: Consolas, monospace; font-size: 15px; }
+.contributions details { margin: 18px 0; }
+.contributions summary { color: var(--accent); cursor: pointer; }
+.contributions details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.contributions .prose { border-top: 1px solid var(--line); }
+.contributions .prose pre { padding: 14px; background: var(--bg); }
+.contributions #issued button { margin-top: 14px; }
+@media (max-width: 820px) {
+    .contribution-links { display: flex; justify-content: space-around; }
+    .contributions .nav { gap: 14px; font-size: 14px; }
+    .contributions .nav nav { gap: 12px; }
+}
+@media (max-width: 580px) {
+    .contributions .nav { display: flex; flex-wrap: wrap; padding-block: 10px; gap: 8px; }
+    .contributions .nav nav { order: 3; width: 100%; justify-content: space-around; padding-bottom: 6px; }
+    .contributions .nav .actions { margin-left: auto; }
+    .queue article { align-items: flex-start; flex-direction: column; gap: 12px; }
+    .contributions .queue .actions { margin: 0; }
+    .contributions h1 { font-size: 21px; }
+    .contributions .btn { padding-inline: 14px; }
+}

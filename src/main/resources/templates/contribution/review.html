@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('审核稿件', ${_csrf})}"></head>
+<body class="contributions">
+<header th:replace="~{contribution/nav :: bar(true)}"></header>
+<main class="wrap">
+  <div class="section-head"><h1>审核稿件</h1><a class="text-link" href="/admin/reviews">返回待审列表</a></div>
+  <article class="panel manuscript">
+    <div class="metadata"><span class="badge">待审核</span>
+      <span th:text="|${item.displayName} (@${item.username})|"></span>
+      <span th:text="|版本 ${item.version}|"></span>
+      <time th:text="${#temporals.format(item.updatedAt, 'yyyy.MM.dd HH:mm')}"></time>
+    </div>
+    <h2 th:text="${item.title}"></h2>
+    <p class="hint" th:if="${!item.summary.isBlank()}" th:text="${item.summary}"></p>
+    <details><summary>查看 Markdown 原文</summary><pre th:text="${item.content}"></pre></details>
+    <div class="prose" th:utext="${html}"></div>
+  </article>
+  <form class="panel manuscript" id="review" method="post" th:attr="data-id=${item.id},data-version=${item.version}">
+    <label>发布到<select th:replace="~{admin/categories :: picker}"></select></label>
+    <label>修改意见<textarea name="reason" rows="3" maxlength="500" placeholder="退回时必填，仅作者可见"></textarea></label>
+    <p class="error" id="feedback" role="alert" hidden></p>
+    <div class="actions"><button class="btn secondary" type="submit" value="return">退回修改</button>
+      <button class="btn" type="submit" value="publish">通过并发布</button></div>
+  </form>
+</main>
+<script defer src="/admin.js"></script>
+<script defer src="/contribution.js"></script>
+</body></html>

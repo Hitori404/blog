@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.blog.contribution.mapper.SubmissionMapper">
+    <!-- 唯一约束处理并发重试。未提供请求键的普通手工草稿始终独立创建。 -->
+    <insert id="insertOnce" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO submission(username, title, summary, content, status, version, updated_at, request_key)
+        VALUES (#{username}, #{title}, #{summary}, #{content}, #{status}, #{version}, #{updatedAt}, #{requestKey})
+        ON CONFLICT (username, request_key) DO NOTHING
+    </insert>
+
+    <sql id="view">
+        SELECT s.id, s.username, a.display_name, s.title,
+        <choose>
+            <when test="_parameter.containsKey('offset')">NULL AS summary, NULL AS content,</when>
+            <otherwise>s.summary, s.content,</otherwise>
+        </choose>
+        s.status, s.reason, s.version, s.updated_at, s.article_id, p.article_id IS NOT NULL AS visible
+        FROM submission s JOIN blog_author a ON a.username = s.username
+        LEFT JOIN published_article p ON p.article_id = s.article_id
+    </sql>
+    <select id="getOwn" resultType="com.example.blog.contribution.vo.SubmissionVO">
+        <include refid="view"/> WHERE s.id = #{id} AND s.username = #{username}
+    </select>
+    <select id="listOwn" resultType="com.example.blog.contribution.vo.SubmissionVO">
+        <include refid="view"/> WHERE s.username = #{username}
+        ORDER BY s.updated_at DESC, s.id DESC LIMIT 30 OFFSET #{offset}
+    </select>
+    <select id="listPending" resultType="com.example.blog.contribution.vo.SubmissionVO">
+        <include refid="view"/> WHERE s.status = 'PENDING'
+        ORDER BY s.updated_at, s.id LIMIT 30 OFFSET #{offset}
+    </select>
+    <select id="getPending" resultType="com.example.blog.contribution.vo.SubmissionVO">
+        <include refid="view"/> WHERE s.id = #{id} AND s.status = 'PENDING'
+    </select>
+    <!-- 持锁到发布快照及关联一起提交，避免并行审核生成两篇文章。 -->
+    <select id="lockPending" resultType="com.example.blog.contribution.entity.Submission">
+        SELECT id, username, title, summary, content, status, version
+        FROM submission WHERE id = #{id} AND status = 'PENDING' FOR UPDATE
+    </select>
+    <select id="listBylines" resultType="com.example.blog.contribution.vo.BylineVO">
+        SELECT s.article_id, a.display_name FROM submission s
+        JOIN blog_author a ON a.username = s.username
+        JOIN published_article p ON p.article_id = s.article_id
+        WHERE s.article_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+</mapper>

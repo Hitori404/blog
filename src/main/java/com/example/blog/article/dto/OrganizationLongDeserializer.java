@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.JsonDeserializer;
 import java.io.IOException;
 
 /** 仅对后台整理字段禁用小数截断、空字符串转 null 等隐式转换。 */
-final class OrganizationLongDeserializer extends JsonDeserializer<Long> {
+public final class OrganizationLongDeserializer extends JsonDeserializer<Long> {
     /** 读取 JSON 整数，类型不符或溢出时抛出解析异常。显式 null 由字段的可空约束处理。 */
     @Override
     public Long deserialize(JsonParser parser, DeserializationContext context) throws IOException {

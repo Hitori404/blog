@@ -14,6 +14,7 @@ import com.example.blog.article.vo.PublishedArticleSummaryVO;
 import com.example.blog.article.vo.PublishedArticleVO;
 import com.example.blog.common.exception.BusinessException;
 import com.example.blog.config.Administrator;
+import com.example.blog.contribution.service.SubmissionService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,7 @@ class BlogController {
     private final Administrator administrator;
     private final Markdown markdown;
     private final ArticleCache articleCache;
+    private final SubmissionService submissions;
 
     @ModelAttribute
     void site(Model model, @Value("${blog.name}") String name,
@@ -76,6 +78,7 @@ class BlogController {
         List<Long> ids = posts.items().stream().map(PublishedArticleSummaryVO::id).toList();
         model.addAttribute("posts", posts);
         model.addAttribute("postCategories", publicCategoryService.listArticleCategories(ids));
+        model.addAttribute("bylines", submissions.bylines(ids));
     }
 
     @GetMapping("/archive")
@@ -97,6 +100,7 @@ class BlogController {
         model.addAttribute("previousPost", neighbors.previous());
         model.addAttribute("nextPost", neighbors.next());
         model.addAttribute("post", post);
+        model.addAttribute("byline", submissions.bylines(List.of(id)).get(id));
         model.addAttribute("postCategory", publicCategoryService.listArticleCategories(List.of(id)).get(id));
         model.addAttribute("html", articleCache.render(post, markdown::render));
         return "article";
@@ -105,7 +109,10 @@ class BlogController {
     @GetMapping("/admin/login")
     String login(Principal owner, Model model) {
         model.addAttribute("setup", administrator.needsSetup());
-        return owner == null ? "admin/login" : "redirect:/admin";
+        if (owner == null) {
+            return "admin/login";
+        }
+        return "admin".equals(owner.getName()) ? "redirect:/admin" : "redirect:/author";
     }
 
     @PostMapping("/admin/setup")
@@ -120,6 +127,7 @@ class BlogController {
     @GetMapping("/admin")
     String dashboard(@Valid @ModelAttribute("filters") DashboardQueryDTO query, Model model) {
         model.addAttribute("categories", categoryService.listCategories());
+        model.addAttribute("pendingCount", submissions.countPending());
         loadDashboard(query, model);
         return "admin/dashboard";
     }

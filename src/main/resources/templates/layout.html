@@ -11,11 +11,15 @@
   <link rel="stylesheet" href="/vendor/github-dark.min.css">
   <link rel="stylesheet" href="/site.css">
   <link th:if="${csrf != null}" rel="stylesheet" href="/admin.css">
+  <link th:if="${csrf != null}" rel="stylesheet" href="/contribution.css">
   <link th:if="${csrf != null}" rel="stylesheet" href="/markdown-transfer.css">
   <link rel="stylesheet" href="/categories.css">
   <script defer src="/site.js"></script>
 </head>
 <body>
+<span th:fragment="byline(writer)" class="byline" th:if="${writer != null}" th:title="${writer.displayName}">
+  <b aria-hidden="true" th:text="${writer.avatar()}"></b><span th:text="${writer.displayName}"></span>
+</span>
 <th:block th:fragment="siteNameMark">
   <span th:classappend="${siteName == 'Bocchi'} ? 'visually-hidden'" th:text="${siteName}"></span>
   <svg th:if="${siteName == 'Bocchi'}" class="signature" viewBox="57 58 236 154" aria-hidden="true">

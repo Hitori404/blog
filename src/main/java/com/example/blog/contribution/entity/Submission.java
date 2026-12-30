@@ -37,4 +37,6 @@ public class Submission {
     private String requestKey;
     /** 审核通过后创建的正式文章标识。 */
     private Long articleId;
+    /** 送审时建议的分类标识，未指定时为空，不作为正式文章归属。 */
+    private Long suggestedCategoryId;
 }

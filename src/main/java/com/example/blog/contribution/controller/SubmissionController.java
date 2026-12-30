@@ -1,9 +1,9 @@
 package com.example.blog.contribution.controller;
 
 import com.example.blog.article.dto.ArticleUpdateDTO;
-import com.example.blog.article.dto.ArticleVersionDTO;
 import com.example.blog.common.result.Result;
 import com.example.blog.contribution.dto.SubmissionCreateDTO;
+import com.example.blog.contribution.dto.SubmissionSubmitDTO;
 import com.example.blog.contribution.service.SubmissionService;
 import com.example.blog.contribution.vo.SubmissionVO;
 import jakarta.validation.Valid;
@@ -56,10 +56,10 @@ public class SubmissionController {
         return Result.success(submissions.update(user.getName(), id, dto));
     }
 
-    /** 只提交当前版本，禁止直接发布。 */
+    /** 按版本送审，可附带分类建议，禁止直接发布。 */
     @PostMapping("/{id}/submit")
     public Result<SubmissionVO> submit(Principal user, @PathVariable long id,
-                                       @Valid @RequestBody ArticleVersionDTO dto) {
-        return Result.success(submissions.submit(user.getName(), id, dto.version()));
+                                       @Valid @RequestBody SubmissionSubmitDTO dto) {
+        return Result.success(submissions.submit(user.getName(), id, dto));
     }
 }

@@ -21,7 +21,7 @@ async function setup(t, respond) {
         let body = '';
         request.setEncoding('utf8');
         for await (const chunk of request) body += chunk;
-        requests.push({path: request.url, headers: request.headers, body});
+        requests.push({method: request.method, path: request.url, headers: request.headers, body});
         respond(request.url, response);
     });
     server.listen(0, '127.0.0.1');
@@ -32,11 +32,45 @@ async function setup(t, respond) {
         await rmdir(folder);
     });
     const origin = 'http://127.0.0.1:' + server.address().port;
-    const submit = env => run(process.execPath, [script, file, 'daily-1'], {
+    const submit = (env, args = [file, 'daily-1']) => run(process.execPath, [script, ...args], {
         env: {BLOG_URL: origin, ...env}, windowsHide: true, timeout: 10000
     });
-    return {requests, submit};
+    return {requests, submit, file};
 }
+
+test('分类建议只随送审发送，重试保持同一投稿标识', async t => {
+    const {requests, submit, file} = await setup(t, (path, response) => {
+        const status = path.endsWith('/submit') ? 'PENDING' : 'DRAFT';
+        response.end(JSON.stringify({code: 0, data: {id: 7, version: 1, status}}));
+    });
+    const env = {BLOG_AUTHOR_TOKEN: 'test-token'};
+    await submit(env, [file, 'daily-1', '--category', ' 并发 ']);
+    assert.equal(requests[0].headers['idempotency-key'], 'daily-1');
+    assert.deepEqual(JSON.parse(requests[0].body), {title: '线程安全', content: '**示例**\n'});
+    assert.deepEqual(JSON.parse(requests[1].body), {version: 1, categoryName: '并发'});
+    await assert.rejects(submit(env, [file, '--category', '一级/二级']), /分类名称/);
+    assert.equal(requests.length, 2);
+});
+
+test('管理分类使用作者入口，修改和删除带版本，移动带原分类，缺参数时不发送', async t => {
+    const {requests, submit} = await setup(t, (path, response) => {
+        response.end(JSON.stringify({code: 0, data: null}));
+    });
+    const env = {BLOG_AUTHOR_TOKEN: 'test-token'};
+    await submit(env, ['--categories']);
+    await submit(env, ['--create-category', '编程']);
+    await submit(env, ['--rename-category', '3', '2', '系统设计']);
+    await submit(env, ['--move', '7', 'null', '3']);
+    await submit(env, ['--delete-category', '3', '3']);
+    await assert.rejects(submit(env, ['--delete-category', '3']), /用法/);
+    assert.deepEqual(requests.map(r => [r.method, r.path, r.body && JSON.parse(r.body)]), [
+        ['GET', '/api/author/categories', ''],
+        ['POST', '/api/author/categories', {name: '编程'}],
+        ['PUT', '/api/author/categories/3', {name: '系统设计', version: 2}],
+        ['PUT', '/api/author/submissions/7/category', {previousId: null, targetId: 3}],
+        ['DELETE', '/api/author/categories/3?version=3', '']
+    ]);
+});
 
 test('只有账号密码时使用新会话与 CSRF 投稿，送审后退出，输出不含凭据', async t => {
     const {requests, submit} = await setup(t, (path, response) => {

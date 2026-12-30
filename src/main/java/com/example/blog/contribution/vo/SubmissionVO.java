@@ -17,10 +17,11 @@ import java.time.LocalDateTime;
  * @param updatedAt 最近操作的本地时间
  * @param articleId 审核通过后生成的正式文章标识
  * @param visible 正式文章是否仍公开
+ * @param categoryId codex 送审建议或发布后的实际归属，未分类或无权限时为空
  */
 public record SubmissionVO(long id, String username, String displayName, String title, String summary,
                            String content, SubmissionStatus status, String reason, long version,
-                           LocalDateTime updatedAt, Long articleId, boolean visible) {
+                           LocalDateTime updatedAt, Long articleId, boolean visible, Long categoryId) {
     /** 只有草稿和已退回的稿件可以编辑。 */
     public boolean editable() {
         return status == SubmissionStatus.DRAFT || status == SubmissionStatus.RETURNED;

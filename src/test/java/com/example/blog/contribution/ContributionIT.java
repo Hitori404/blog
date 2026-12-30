@@ -153,6 +153,22 @@ class ContributionIT {
     }
 
     @Test
+    @DisplayName("审核预览加载图表组件并保留 Mermaid 围栏原文")
+    void reviewDiagram() throws Exception {
+        String token = createAuthor("diagram", UUID.randomUUID().toString());
+        String body = """
+                {"title":"流程图","content":"```mermaid\\nflowchart TD\\nA --> B\\n```"}
+                """;
+        long id = data(bearer(post(DRAFTS), token, body).andExpect(status().isCreated())).get("id").asLong();
+        bearer(post(DRAFTS + "/" + id + "/submit"), token, version(1)).andExpect(status().isOk());
+        admin(get("/admin/reviews/" + id), "").andExpect(status().isOk())
+                .andExpect(content().string(containsString("<pre>```mermaid")))
+                .andExpect(content().string(containsString("<code class=\"language-mermaid\">flowchart TD")))
+                .andExpect(content().string(containsString("href=\"/code.css\"")))
+                .andExpect(content().string(containsString("type=\"module\" src=\"/review.js\"")));
+    }
+
+    @Test
     @DisplayName("审核事务回滚保留原待审版本，两次并发通过只能成功一次")
     void atomicReview() throws Exception {
         String token = createAuthor("parallel", UUID.randomUUID().toString());

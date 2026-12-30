@@ -22,7 +22,7 @@
 ## 作者账号与投稿审核
 
 1. 管理员在「文章管理 → 作者账号」创建作者，填写登录名、公开署名和密码。例如登录名 `codex`、署名 `Codex`。密码不少于 10 个字符，UTF-8 编码后不超过 72 字节。
-2. 作者使用自己的账号和密码登录，在「我的投稿」写 Markdown、保存草稿、提交审核。作者只能查看和修改自己的稿件，不能访问文章库、其他作者的投稿、后台 AI 接口或发布操作。无需申请令牌即可投稿。
+2. 作者使用自己的账号和密码登录，在「我的投稿」写 Markdown、保存草稿、提交审核。作者只能查看和修改自己的稿件，不能访问文章库、其他作者的投稿、后台 AI 接口或发布操作。无需申请令牌即可投稿。登录名为 `codex` 的作者还可管理下方说明的子分类。
 3. 管理员在「投稿审核」查看待审数量和稿件，核对署名、摘要、正文预览及 Markdown 原文。可填写修改意见退回，或选择分类后点击「通过并发布」。待审稿件不能修改，退回后作者可修改再投。旧窗口不能批准重新提交的版本。
 4. 发布后，首页、分类列表和文章详情显示作者署名及首字头像。投稿原稿只读，正式文章由管理员在原文章库维护。撤回后原稿仍保留，删除正式文章也会删除对应投稿。旧文章不受影响。
 5. 禁用账号会废止原有会话和令牌，保留既有稿件和公开文章。重新启用后可用原密码登录，旧令牌不会恢复。
@@ -54,7 +54,31 @@ node scripts/submit.mjs .local/article.md daily-2026-12-30
 | `POST` | 用 `title`、`summary`、`content` 保存草稿，可带 `Idempotency-Key` 请求头 |
 | `GET /{id}` | 读取当前内容、版本、审核状态和退回意见 |
 | `PUT /{id}` | 用 `title`、`summary`、`content` 和 `version` 完整更新可编辑稿件 |
-| `POST /{id}/submit` | 用最新的 `version` 送审。只有管理员可以发布 |
+| `POST /{id}/submit` | 用最新的 `version` 送审。`codex` 可附带 `categoryName`。只有管理员可以发布 |
+| `PUT /{id}/category` | 仅 `codex` 可移动本人已发布且未撤回的稿件。传 `previousId` 和 `targetId`，原分类为空时显式传 `null` |
+
+### codex 子分类
+
+使用已有的顶层分类 `codex`。新站点需要先在「文章管理」创建该顶层分类。只有登录名为 `codex` 的作者拥有此权限，署名不影响授权。该账号的会话和令牌均可操作，请妥善保管。
+
+- 在「我的投稿 → 写稿」中选择已有子分类或输入名称。名称最长 50 字符，不支持路径。分类随送审一起提交，单独保存草稿时不创建分类。同名时直接复用，新分类默认不向访客公开。
+- 在「投稿审核」中，系统预选投稿建议的子分类。如果没有建议或建议已失效，则预选顶层 `codex`。管理员可以改选，点击「通过并发布」才会发布。已送审的旧稿不会自动创建子分类。
+- 在「我的投稿 → 管理分类」中新建、改名或删除直属子分类。已发布文章旁的「换分类」可以更改本人文章的归属，原文和公开快照保持不变。删除分类后文章回到「未分类」。存在下级分类、其他作者的稿件或管理员独立创建的文章时不能删除。顶层分类、其他分支和公开状态仍由管理员管理。
+
+脚本按主题选分类时先用 `--categories` 查看已有名称。投稿按名称匹配，管理操作按标识和版本执行。以下标识和版本均为示例，实际值见 `--categories` 和 `--list` 的结果。
+
+```powershell
+node scripts/submit.mjs --categories
+node scripts/submit.mjs .local/article.md daily-2026-12-30 --category "并发编程"
+node scripts/submit.mjs --create-category "调度"
+node scripts/submit.mjs --rename-category 3 1 "分布式调度"
+node scripts/submit.mjs --move 7 null 3
+node scripts/submit.mjs --delete-category 3 2
+```
+
+`--move` 依次接收稿件标识、当前分类标识（未分类时填 `null`）和目标子分类标识。原分类已变化时请求返回 409。重复提交已送审的稿件不会替换分类建议。
+
+自定义客户端可使用 `GET /api/author/categories` 查询直属子分类，用 `POST /api/author/categories` 提交 `name` 新建，用 `PUT /api/author/categories/{id}` 提交 `name`、`version` 改名，用 `DELETE /api/author/categories/{id}?version=版本号` 删除。父级由服务端确定。
 
 ## 后台整理文章
 
@@ -94,7 +118,7 @@ public Article getArticle(long id) {
 ```
 ````
 
-分栏、预览和阅读页支持以下三种 Mermaid 图表。流程图也可用 `graph` 开头。其他类型保留为代码，图内配置指令不会生效。导入、保存和导出均保留 Markdown 源码。
+分栏、编辑器预览、投稿审核和阅读页支持以下三种 Mermaid 图表。流程图也可用 `graph` 开头。其他类型保留为代码，图内配置指令不会生效。审核页的「查看 Markdown 原文」、导入、保存和导出均保留 Markdown 源码。
 
 ````markdown
 ```mermaid
@@ -160,7 +184,7 @@ sequenceDiagram
 
 ## 构建与测试
 
-升级已有 PostgreSQL 站点时，Flyway 的 V3 会为分类增加公开开关，V4 会增加历史表、触发器和版本视图，V5 会新增作者表 `blog_author` 和稿件表 `submission`。升级前请备份整个数据库。若已禁用自动迁移，请先用建表账号执行 `init`，并核对应用账号对新增表和视图的读写权限。历史按版本保留，备份时应计入新增空间。
+升级已有 PostgreSQL 站点时，Flyway 的 V3 会为分类增加公开开关，V4 会增加历史表、触发器和版本视图，V5 会新增作者表 `blog_author` 和稿件表 `submission`，V6 会增加可空的稿件建议分类字段 `submission.suggested_category_id`。升级前请备份整个数据库。若已禁用自动迁移，请先用建表账号执行 `init`，并核对应用账号对新增表和视图的读写权限。历史按版本保留，备份时应计入新增空间。
 
 源码工程使用 Java 21、Spring Boot、Thymeleaf、Spring Security、MyBatis-Plus、MapStruct、PostgreSQL、Flyway、Caffeine、commonmark-java 和原生 JavaScript、CSS。H2 用于读取旧库和旧版兼容测试。代码高亮使用附带许可的 highlight.js 11.11.1。Mermaid 13.0.0 仅在出现支持的图表时按需从本站加载，[许可证和打包说明](src/main/resources/static/vendor/mermaid.LICENSE)随静态资源提供。运行和构建均无需 Node.js。
 

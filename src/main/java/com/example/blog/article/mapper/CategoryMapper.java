@@ -18,6 +18,9 @@ public interface CategoryMapper extends BaseMapper<Category> {
     /** 锁定目标分类直到事务结束，分类不存在时返回 null。 */
     Long lockById(@Param("id") long id);
 
+    /** 按标识顺序锁定指定顶层分类及可选的直属分类，供调用方在锁内核对实际层级。 */
+    List<Category> lockBranch(@Param("rootName") String rootName, @Param("childId") Long childId);
+
     /** 按标识顺序锁定现有节点，供更改父子关系前检查祖先链。 */
     List<Category> lockTree();
 

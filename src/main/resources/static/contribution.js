@@ -84,6 +84,8 @@
     }));
 
     const editor = find('#manuscript');
+    const suggestion = find('#submission-category');
+    if (suggestion) suggestion.value = find('#category-names [data-selected=true]')?.value || '';
     let changed = false;
     let requestKey;
     editor?.addEventListener('input', () => changed = true);
@@ -112,7 +114,9 @@
             }
             changed = false;
             if (submit) {
-                await write(drafts + '/' + editor.dataset.id + '/submit', {version: Number(editor.dataset.version)});
+                const request = {version: Number(editor.dataset.version)};
+                if (suggestion?.value.trim()) request.categoryName = suggestion.value.trim();
+                await write(drafts + '/' + editor.dataset.id + '/submit', request);
                 location.replace('/author?submitted');
                 return;
             }
@@ -120,6 +124,69 @@
             feedback.textContent = '草稿已保存';
             feedback.hidden = false;
         });
+    });
+
+    const directory = find('#author-categories');
+    if (directory) {
+        const path = '/api/author/categories';
+        const form = directory.querySelector('form');
+        const picker = form.elements.category;
+        const name = form.elements.namedItem('name');
+        const remove = form.querySelector('[value=delete]');
+        const error = form.querySelector('.error');
+        function selectCategory() {
+            error.hidden = true;
+            name.value = picker.value ? picker.selectedOptions[0].text : '';
+            remove.hidden = !picker.value;
+            form.querySelector('[value=save]').textContent = picker.value ? '保存名称' : '创建';
+            name.focus();
+        }
+        find('#manage-categories').onclick = () => {
+            form.reset();
+            directory.showModal();
+            selectCategory();
+        };
+        picker.onchange = selectCategory;
+        form.onsubmit = event => {
+            event.preventDefault();
+            const data = {name: name.value.trim()};
+            const id = picker.value;
+            if (id) data.version = Number(picker.selectedOptions[0].dataset.version);
+            perform(form, async () => {
+                if (!data.name) throw new Error('请填写分类名称');
+                await write(id ? path + '/' + id : path, data, id ? 'PUT' : 'POST');
+                location.reload();
+            }, error);
+        };
+        remove.onclick = () => {
+            const option = picker.selectedOptions[0];
+            if (!option.value || !confirm('删除「' + option.text + '」？文章会保留并回到未分类。')) return;
+            perform(form, async () => {
+                await write(path + '/' + option.value + '?version=' + option.dataset.version, undefined, 'DELETE');
+                location.reload();
+            }, error);
+        };
+    }
+
+    const move = find('#change-category');
+    document.querySelectorAll('.change-category').forEach(button => button.onclick = () => {
+        const form = move.querySelector('form');
+        const error = form.querySelector('.error');
+        const target = form.elements.targetId;
+        const previousId = Number(button.dataset.category) || null;
+        target.value = button.dataset.category || '';
+        if (target.selectedIndex < 0) target.value = '';
+        error.hidden = true;
+        move.querySelector('.hint').textContent = button.closest('article').querySelector('h2').textContent;
+        form.onsubmit = event => {
+            event.preventDefault();
+            const targetId = Number(target.value);
+            perform(form, async () => {
+                await write(drafts + '/' + button.dataset.id + '/category', {previousId, targetId}, 'PUT');
+                location.reload();
+            }, error);
+        };
+        move.showModal();
     });
 
     const review = find('#review');

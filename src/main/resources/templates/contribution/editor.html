@@ -12,6 +12,15 @@
     <p th:unless="${editable}" th:text="${item.articleId != null ? '稿件已通过审核，原稿只读。' : '稿件正在审核，暂时不能修改。'}"></p>
     <label>标题<input name="title" maxlength="200" required th:readonly="${!editable}" th:value="${item?.title}" placeholder="输入文章标题"></label>
     <label>摘要<textarea name="summary" rows="2" maxlength="500" th:readonly="${!editable}" th:text="${item?.summary}" placeholder="选填，最多 500 个字符"></textarea></label>
+    <th:block th:if="${editable and authorCategories != null}">
+      <label>codex 子分类<input id="submission-category" list="category-names" maxlength="50"
+          placeholder="选择已有分类或输入新名称" aria-describedby="category-hint"></label>
+      <datalist id="category-names">
+        <option th:each="category : ${authorCategories}" th:value="${category.name}"
+                th:attr="data-selected=${category.id == item?.categoryId}"></option>
+      </datalist>
+      <small class="category-note" id="category-hint">送审时才会创建新分类。留空时默认推荐顶层 codex。</small>
+    </th:block>
     <label>Markdown 正文<textarea class="source" name="content" rows="16" maxlength="100000" th:readonly="${!editable}" th:text="${item?.content}" placeholder="从这里开始写作…"></textarea></label>
     <p id="feedback" role="status" hidden></p>
     <div class="actions" th:if="${editable}">

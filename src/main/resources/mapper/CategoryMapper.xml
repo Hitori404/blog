@@ -6,6 +6,18 @@
         SELECT id FROM article_category WHERE id = #{id} FOR UPDATE
     </select>
 
+    <!-- 与后台调整目录统一按 id 加锁。等待锁后子节点可能已移动，调用方必须复核返回的父标识。 -->
+    <select id="lockBranch" resultType="com.example.blog.article.entity.Category" useCache="false" flushCache="true">
+        SELECT id, parent_id, name, version, visible FROM article_category
+        WHERE (parent_id IS NULL AND name = #{rootName})
+        <if test="childId != null">
+            OR (id = #{childId} AND parent_id = (
+                SELECT id FROM article_category WHERE name = #{rootName} AND parent_id IS NULL
+            ))
+        </if>
+        ORDER BY id FOR UPDATE
+    </select>
+
     <!-- 仅编辑分类结构时按固定顺序锁定节点，避免两个窗口同时将对方设为父节点。 -->
     <select id="lockTree" resultType="com.example.blog.article.entity.Category">
         SELECT id, parent_id, name, version, visible FROM article_category ORDER BY id FOR UPDATE

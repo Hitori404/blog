@@ -3,6 +3,7 @@ package com.example.blog.contribution.controller;
 import com.example.blog.article.Markdown;
 import com.example.blog.article.service.CategoryService;
 import com.example.blog.common.exception.BusinessException;
+import com.example.blog.contribution.service.AuthorCategoryService;
 import com.example.blog.contribution.service.AuthorService;
 import com.example.blog.contribution.service.SubmissionService;
 import com.example.blog.contribution.vo.SubmissionVO;
@@ -24,6 +25,7 @@ import java.security.Principal;
 @RequiredArgsConstructor
 class ContributionPageController {
     private final AuthorService authors;
+    private final AuthorCategoryService authorCategories;
     private final SubmissionService submissions;
     private final CategoryService categories;
     private final Markdown markdown;
@@ -61,13 +63,21 @@ class ContributionPageController {
         model.addAttribute("page", page);
         model.addAttribute("review", false);
         model.addAttribute("items", submissions.listOwn(user.getName(), page));
+        addAuthorCategories(user, model);
         return "contribution/list";
     }
 
     @GetMapping("/author/editor")
     String editor(Principal user, @RequestParam(required = false) Long id, Model model) {
         model.addAttribute("item", id == null ? null : submissions.getOwn(user.getName(), id));
+        addAuthorCategories(user, model);
         return "contribution/editor";
+    }
+
+    private void addAuthorCategories(Principal user, Model model) {
+        if (authorCategories.canManage(user.getName())) {
+            model.addAttribute("authorCategories", authorCategories.listCategories(user.getName()));
+        }
     }
 
     @ExceptionHandler(BusinessException.class)

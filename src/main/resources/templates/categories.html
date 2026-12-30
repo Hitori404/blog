@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('分类', null)}"></head>
+<body>
+<header th:replace="~{layout :: siteNav('categories')}"></header>
+<main class="wrap narrow panel">
+  <h1 class="heading"><i data-icon="folder"></i>文章分类</h1>
+  <p class="empty" th:if="${categories.isEmpty()}">暂无可浏览的分类</p>
+  <nav class="category-list" aria-label="文章分类" th:unless="${categories.isEmpty()}">
+    <a class="entry" th:each="item : ${categories}" th:href="@{/categories/{id}(id=${item.id})}">
+      <b th:text="${item.path}"></b>
+      <small th:text="|${item.total} 篇|"></small>
+      <i data-icon="next"></i>
+    </a>
+  </nav>
+</main>
+</body></html>

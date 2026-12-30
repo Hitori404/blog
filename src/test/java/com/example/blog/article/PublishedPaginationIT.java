@@ -2,6 +2,7 @@ package com.example.blog.article;
 
 import com.example.blog.article.dto.ArticleCreateDTO;
 import com.example.blog.article.service.ArticleService;
+import com.example.blog.article.vo.ArticleNeighborsVO;
 import com.example.blog.article.vo.ArticlePageVO;
 import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.article.vo.PublishedArticleSummaryVO;
@@ -39,6 +40,23 @@ class PublishedPaginationIT {
         this.service = service;
         this.jdbc = jdbc;
         this.mvc = mvc;
+    }
+
+    @Test
+    @DisplayName("同一微秒发布时上下篇与首页顺序一致，首尾不循环")
+    void adjacentArticlesAtSameTime() {
+        publishSeries(3);
+        ArticlePageVO page = service.pagePublishedArticles("", 1, 9);
+        PublishedArticleSummaryVO first = page.items().getFirst();
+        PublishedArticleSummaryVO middle = page.items().get(1);
+        PublishedArticleSummaryVO last = page.items().getLast();
+
+        assertThat(service.getNeighbors(service.getPublishedArticle(first.id())))
+                .isEqualTo(new ArticleNeighborsVO(null, middle));
+        assertThat(service.getNeighbors(service.getPublishedArticle(middle.id())))
+                .isEqualTo(new ArticleNeighborsVO(first, last));
+        assertThat(service.getNeighbors(service.getPublishedArticle(last.id())))
+                .isEqualTo(new ArticleNeighborsVO(middle, null));
     }
 
     @Test

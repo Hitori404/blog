@@ -4,13 +4,17 @@
 <select th:fragment="picker" id="category" aria-label="文章分类">
   <option value="">未分类</option>
   <option th:each="item : ${categories}" th:value="${item.id}" th:text="${item.name}"
-          th:attr="data-parent=${item.parentId},data-version=${item.version}"></option>
+          th:attr="data-parent=${item.parentId},data-version=${item.version},data-visible=${item.visible}"></option>
 </select>
 <dialog th:fragment="form" id="category-dialog" aria-labelledby="category-title">
   <form>
     <h3 id="category-title">新建分类</h3>
     <label>分类名称<input id="category-name" required maxlength="50" autofocus placeholder="输入分类名称"></label>
     <label>上级分类<select id="category-parent"></select></label>
+    <label class="category-visibility">
+      <input type="checkbox" id="category-visible" aria-describedby="visibility-hint">向访客公开此分类
+    </label>
+    <small id="visibility-hint">所有上级分类都已公开且有已发布文章时才会显示。关闭后，子分类也会隐藏。</small>
     <p class="error" role="alert" hidden></p>
     <div class="actions">
       <button type="button" class="btn secondary dismiss">取消</button>

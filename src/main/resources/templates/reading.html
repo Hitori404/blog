@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="log">
+  <dialog id="reading-dialog" aria-labelledby="reading-label">
+    <div class="between">
+      <h2 id="reading-label">阅读记录</h2>
+      <button class="round dismiss" aria-label="关闭"><i data-icon="close"></i></button>
+    </div>
+    <p>仅保存在当前浏览器中，最近阅读保留 50 篇。</p>
+    <div class="between">
+      <div class="switch">
+        <button id="recent" aria-pressed="true">最近阅读</button>
+        <button id="favorites" aria-pressed="false">我的收藏</button>
+      </div>
+      <button id="clear-recent" class="text-link">清空记录</button>
+    </div>
+    <div id="reading-entries"></div>
+  </dialog>
+  <script type="module" src="/reading.js"></script>
+</th:block>
+</body>
+</html>

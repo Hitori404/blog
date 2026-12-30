@@ -8,6 +8,55 @@
 
     <!-- 仅编辑分类结构时按固定顺序锁定节点，避免两个窗口同时将对方设为父节点。 -->
     <select id="lockTree" resultType="com.example.blog.article.entity.Category">
-        SELECT id, parent_id, name, version FROM article_category ORDER BY id FOR UPDATE
+        SELECT id, parent_id, name, version, visible FROM article_category ORDER BY id FOR UPDATE
+    </select>
+
+    <!-- 只沿公开节点向下展开，私有节点下的整棵子树都不可见。路径数组包含自己，供聚合和筛选复用。 -->
+    <sql id="visibleTree">
+        WITH RECURSIVE visible_tree(id, name, path, lineage) AS (
+            SELECT id, name, name::text, ARRAY[id]
+            FROM article_category WHERE parent_id IS NULL AND visible
+            UNION ALL
+            SELECT child.id, child.name, parent.path || ' / ' || child.name, parent.lineage || child.id
+            FROM article_category child JOIN visible_tree parent ON child.parent_id = parent.id
+            WHERE child.visible
+        )
+    </sql>
+
+    <!-- 先按直接分类统计公开快照数，再将每个分类的篇数分给各级祖先，避免为每篇文章逐层展开。 -->
+    <select id="listVisible" resultType="com.example.blog.article.vo.PublicCategoryVO">
+        <include refid="visibleTree"/>,
+        direct_counts AS (
+            SELECT c.lineage, COUNT(*) AS total
+            FROM visible_tree c JOIN article a ON a.category_id = c.id
+            JOIN published_article p ON p.article_id = a.id
+            <if test="id != null">WHERE #{id} = ANY(c.lineage)</if>
+            GROUP BY c.lineage
+        )
+        SELECT c.id, c.path, SUM(d.total)::bigint AS total
+        FROM direct_counts d CROSS JOIN LATERAL unnest(d.lineage) ancestor(id)
+        JOIN visible_tree c ON c.id = ancestor.id
+        <if test="id != null">WHERE c.id = #{id}</if>
+        GROUP BY c.id, c.path ORDER BY c.path, c.id
+    </select>
+
+    <select id="pagePublished" resultType="com.example.blog.article.entity.PublishedArticle">
+        <include refid="visibleTree"/>
+        SELECT p.article_id, p.title, p.summary, p.published_at
+        FROM visible_tree c JOIN article a ON a.category_id = c.id
+        JOIN published_article p ON p.article_id = a.id
+        WHERE #{id} = ANY(c.lineage)
+        ORDER BY p.published_at DESC, p.article_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 每次显示时单独按页读取当前归属，移动文章或关闭分类后不会从首页缓存带出旧名称。 -->
+    <select id="listArticleCategories" resultType="com.example.blog.article.vo.ArticleCategoryVO">
+        <include refid="visibleTree"/>
+        SELECT p.article_id, c.id, c.name
+        FROM published_article p JOIN article a ON a.id = p.article_id
+        JOIN visible_tree c ON c.id = a.category_id
+        WHERE p.article_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 </mapper>

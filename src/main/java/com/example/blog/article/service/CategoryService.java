@@ -16,7 +16,7 @@ public interface CategoryService {
     /** 在指定父分类或顶层创建分类并返回初始版本。 */
     CategoryVO createCategory(@NotNull @Valid CategoryCreateDTO dto);
 
-    /** 按标识和版本修改名称或父分类，保留其下全部子分类及文章。 */
+    /** 按标识和版本修改名称、父分类或公开状态，保留其下全部子分类及文章。 */
     CategoryVO updateCategory(long id, @NotNull @Valid CategoryUpdateDTO dto);
 
     /** 删除指定版本的末级分类，保留其中的文章。有子分类时拒绝删除。 */

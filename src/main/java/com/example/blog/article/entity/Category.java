@@ -21,6 +21,9 @@ public class Category {
     /** 同级唯一的分类名称，最多 50 字符。 */
     private String name;
 
-    /** 重命名或移动分类时递增，初始为 1。 */
+    /** 编辑分类时递增，初始为 1。 */
     private Long version;
+
+    /** 是否允许访客浏览，默认关闭，生效时还要求全部上级分类公开。 */
+    private boolean visible;
 }

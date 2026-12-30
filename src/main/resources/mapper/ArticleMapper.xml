@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.blog.article.mapper.ArticleMapper">
+    <select id="listRevisions" resultType="com.example.blog.article.vo.ArticleRevisionSummaryVO">
+        SELECT version, saved_at FROM article_version WHERE article_id = #{id} ORDER BY version DESC
+    </select>
+
+    <select id="getRevision" resultType="com.example.blog.article.vo.ArticleRevisionVO">
+        SELECT version, title, summary, content FROM article_version
+        WHERE article_id = #{id} AND version = #{version}
+    </select>
+
     <!-- 按快照版本判断是否有未发布的保存记录，避免加载或比较两份正文。 -->
     <sql id="draftColumns">
         a.id, a.title, a.summary, a.version, a.created_at, a.updated_at, a.category_id, a.starred, p.published_at,

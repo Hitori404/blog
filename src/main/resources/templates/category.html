@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${category.path}, null)}"></head>
+<body>
+<header th:replace="~{layout :: siteNav('categories')}"></header>
+<main class="wrap">
+  <a href="/categories" class="text-link all-categories"><i data-icon="back"></i>全部分类</a>
+  <div class="section-head category-heading">
+    <h1 class="heading"><span th:text="${category.path}"></span><small th:text="|共 ${category.total} 篇|"></small></h1>
+    <div th:replace="~{index :: views}"></div>
+  </div>
+  <div th:replace="~{index :: cards}"></div>
+  <nav th:replace="~{layout :: pager(${'/categories/' + category.id})}"></nav>
+</main>
+</body></html>

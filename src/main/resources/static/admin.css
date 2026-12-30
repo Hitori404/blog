@@ -176,3 +176,34 @@ button.star .icon { width: 16px; height: 16px; }
 @media (max-width: 360px) {
     .library .nav strong { display: none; }
 }
+
+#revisions { margin-inline-start: auto; }
+#discard-recovery { margin-inline: 0 auto; color: var(--error); }
+#recover-dialog select, #versions select {
+    display: block; margin-top: 8px; width: 100%; color: var(--text); min-width: 0;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px;
+}
+#recover-preview {
+    margin-top: 14px; overflow: auto; max-height: 28vh;
+    white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px;
+}
+#recover-note { font-size: 14px; }
+#recover-dialog .actions { flex-wrap: wrap; }
+#versions { width: min(94vw, 920px); padding: clamp(14px, 3vw, 30px); }
+#versions[open] { display: flex; flex-direction: column; gap: 16px; max-height: 88dvh; }
+#versions h2 { font-size: 21px; }
+.version-pickers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.version-pickers label { color: var(--muted); font-size: 14px; min-width: 0; }
+#changes { overflow: auto; min-height: 0; overscroll-behavior: contain; }
+#changes h3 { margin: 14px 0 6px; font-size: 15px; }
+#changes h3:first-child { margin-top: 0; }
+#changes pre {
+    margin: 0; padding: 9px 12px; white-space: pre-wrap; overflow-wrap: anywhere;
+    background: var(--bg); font: 14px/1.7 Consolas, monospace; tab-size: 4;
+}
+#changes .removed { background: color-mix(in srgb, var(--error) 10%, transparent); color: var(--error); }
+#changes .added { background: color-mix(in srgb, var(--success) 10%, transparent); color: var(--success); }
+@media (max-width: 580px) {
+    .version-pickers { grid-template-columns: minmax(0, 1fr); }
+    #recover-dialog .btn { padding-inline: 11px; }
+}

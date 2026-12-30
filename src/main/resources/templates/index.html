@@ -20,18 +20,22 @@
     <h2 th:if="${query.isEmpty()}"><i data-icon="book"></i>最新文章</h2>
     <h2 th:unless="${query.isEmpty()}"><a class="round" href="/" title="返回首页"><i data-icon="back"></i></a>
       <span th:text="|“${query}” 的搜索结果 · ${posts.total}|"></span></h2>
-    <div class="switch" th:if="${!posts.items.isEmpty()}">
+    <div th:fragment="views" class="switch" th:if="${!posts.items.isEmpty()}">
       <button data-layout="grid" title="卡片视图" aria-label="卡片视图" aria-pressed="true"><i data-icon="grid"></i></button>
       <button data-layout="list" title="列表视图" aria-label="列表视图" aria-pressed="false"><i data-icon="list"></i></button>
     </div>
   </div>
-  <div class="posts" id="posts">
-    <a class="post-card" th:each="post : ${posts.items}" th:href="@{/articles/{id}(id=${post.id})}">
-      <time><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy.MM.dd')}"></span></time>
-      <h3 th:text="${post.title}"></h3>
+  <div th:fragment="cards" class="posts" id="posts">
+    <article class="post-card" th:each="post : ${posts.items}" th:with="folder=${postCategories[post.id]}">
+      <div class="post-meta">
+        <time><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy.MM.dd')}"></span></time>
+        <a th:if="${folder != null}" class="post-category" th:href="@{/categories/{id}(id=${folder.id})}"
+           th:text="${folder.name}" th:title="${folder.name}"></a>
+      </div>
+      <h3><a class="post-link" th:href="@{/articles/{id}(id=${post.id})}" th:text="${post.title}"></a></h3>
       <p th:if="${!post.summary.isBlank()}" th:text="${post.summary}"></p>
       <i data-icon="next"></i>
-    </a>
+    </article>
   </div>
   <div class="empty" th:if="${posts.items.isEmpty()}">
     <img src="/bocchi-icon.svg" width="52" height="52" alt="">

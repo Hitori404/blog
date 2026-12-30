@@ -3,7 +3,10 @@ package com.example.blog.article.service;
 import com.example.blog.article.dto.ArticleCreateDTO;
 import com.example.blog.article.dto.ArticleMoveDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
+import com.example.blog.article.vo.ArticleNeighborsVO;
 import com.example.blog.article.vo.ArticlePageVO;
+import com.example.blog.article.vo.ArticleRevisionSummaryVO;
+import com.example.blog.article.vo.ArticleRevisionVO;
 import com.example.blog.article.vo.ArticleSummaryVO;
 import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.article.vo.PublishedArticleVO;
@@ -42,11 +45,20 @@ public interface ArticleService {
     /** 按标识读取后台草稿及其发布状态。 */
     ArticleVO getArticle(long id);
 
+    /** 管理员按版本倒序浏览指定文章的历史和最新草稿，文章不存在时抛出业务异常。 */
+    List<ArticleRevisionSummaryVO> listRevisions(long id);
+
+    /** 读取指定文章某次保存的原文，文章或版本不存在时抛出业务异常。 */
+    ArticleRevisionVO getRevision(long id, long version);
+
     /** 返回后台文章列表，最近操作的文章排在最前。 */
     List<ArticleSummaryVO> listArticles();
 
     /** 按标识读取访客可见的快照。未发布与不存在均抛出文章不存在异常。 */
     PublishedArticleVO getPublishedArticle(long id);
+
+    /** 以公开快照的时间和标识为边界，返回首页顺序中相邻的两篇文章，边界项可为空。 */
+    ArticleNeighborsVO getNeighbors(PublishedArticleVO post);
 
     /**
      * 查询已发布的文章，按最近发布时间倒序。非法分页参数抛出业务异常。

@@ -28,7 +28,11 @@ public enum ArticleErrorCode implements ErrorCode {
     /** 不允许连带删除子分类。 */
     CATEGORY_HAS_CHILDREN(2009, "请先移走或删除子分类", HttpStatus.CONFLICT),
     /** 分类版本过期或文章的原归属已变化。 */
-    CATEGORY_CONFLICT(2010, "文章或分类已变更，请刷新后重试", HttpStatus.CONFLICT);
+    CATEGORY_CONFLICT(2010, "文章或分类已变更，请刷新后重试", HttpStatus.CONFLICT),
+    /** 文件扩展名、UTF-8 编码或导出的元数据不正确。 */
+    INVALID_MARKDOWN(2051, "请检查 Markdown 文件名、UTF-8 编码和文档头", HttpStatus.BAD_REQUEST),
+    /** 限制批量传输的内存占用。 */
+    TRANSFER_LIMIT(2052, "每批请选择 1 至 30 篇，每个文件最多 320 KiB", HttpStatus.BAD_REQUEST);
 
     private final int code;
     private final String message;

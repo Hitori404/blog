@@ -32,7 +32,7 @@ public class AdminCategoryController {
         return Result.success(categoryService.createCategory(request));
     }
 
-    /** 按标识和版本重命名或移动分类，返回新版本。 */
+    /** 按标识和版本修改分类名称、层级或公开状态，返回新版本。 */
     @PutMapping("/{id}")
     public Result<CategoryVO> update(@PathVariable long id, @Valid @RequestBody CategoryUpdateDTO request) {
         return Result.success(categoryService.updateCategory(id, request));

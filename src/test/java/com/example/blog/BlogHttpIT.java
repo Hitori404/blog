@@ -401,6 +401,57 @@ class BlogHttpIT {
         }
     }
 
+    @Test
+    @DisplayName("仅管理员可以按文章读取历史版本，冲突不留版本，删除文章后历史也消失")
+    void protectRevisionHistory() throws Exception {
+        ArticleVO draft = createDraft();
+        String path = ARTICLES + "/" + draft.id();
+        String revisions = path + "/revisions";
+        ArticleVO live = publish(draft);
+        ArticleUpdateDTO update = new ArticleUpdateDTO(PRIVATE_TITLE, "仅草稿", "新正文", live.version());
+        ArticleVO saved = readArticle(write(put(path), update).andExpect(status().isOk()));
+        write(put(path), update).andExpect(status().isConflict());
+        for (String url : List.of(revisions, revisions + "/1")) {
+            mvc.perform(get(url)).andExpect(status().isUnauthorized());
+            mvc.perform(get(url).with(user("reader").roles("READER"))).andExpect(status().isForbidden());
+        }
+        mvc.perform(admin(get(revisions))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(3))
+                .andExpect(jsonPath("$.data[0].version").value(3))
+                .andExpect(jsonPath("$.data[0].content").doesNotExist())
+                .andExpect(jsonPath("$.data[1].version").value(2))
+                .andExpect(jsonPath("$.data[2].version").value(1));
+        mvc.perform(admin(get(revisions + "/1"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value(TITLE))
+                .andExpect(jsonPath("$.data.summary").value("概述"))
+                .andExpect(jsonPath("$.data.content").value(BODY));
+        mvc.perform(admin(get(revisions + "/3"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").value("新正文"));
+        mvc.perform(admin(get(revisions + "/4"))).andExpect(status().isNotFound());
+        mvc.perform(admin(get(ARTICLES + "/" + createDraft().id() + "/revisions/3")))
+                .andExpect(status().isNotFound());
+        write(delete(path), new ArticleVersionDTO(saved.version())).andExpect(status().isOk());
+        mvc.perform(admin(get(revisions + "/1"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("上下篇沿首页顺序使用公开标题，跳过草稿和已撤回文章")
+    void navigatePublicSnapshots() throws Exception {
+        ArticleVO older = publish(readArticle(write(post(ARTICLES), new ArticleCreateDTO("早期文章", "", BODY))));
+        ArticleVO middle = publish(createDraft());
+        ArticleVO newer = publish(readArticle(write(post(ARTICLES), new ArticleCreateDTO("近期文章", "", BODY))));
+        write(put(ARTICLES + "/" + older.id()), new ArticleUpdateDTO(PRIVATE_TITLE, "", BODY, older.version()));
+        String path = "/articles/" + middle.id();
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("早期文章")))
+                .andExpect(content().string(containsString("近期文章")))
+                .andExpect(content().string(not(containsString(PRIVATE_TITLE))));
+        write(post(ARTICLES + "/" + newer.id() + "/unpublish"), new ArticleVersionDTO(newer.version()))
+                .andExpect(status().isOk());
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("近期文章"))));
+    }
+
     private long createCategory(String name, Long parentId) throws Exception {
         String payload = "{\"name\":\"" + name + "\",\"parentId\":" + parentId + "}";
         byte[] result = writeJson(post(CATEGORIES), payload).andExpect(status().isCreated())

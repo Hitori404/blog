@@ -266,6 +266,87 @@ function openMove(items) {
 }
 document.querySelector('#batch-move').onclick = () => openMove([...selected.values()]);
 
+// 上传使用浏览器生成的 multipart 边界，下载返回压缩包。两者沿用后台防伪令牌。
+async function transferMarkdown(action, body) {
+    const headers = {'X-CSRF-TOKEN': document.querySelector('meta[name=csrf]').content};
+    if (action === 'export') headers['Content-Type'] = 'application/json';
+    const response = await fetch('/api/admin/markdown/' + action, {method: 'POST', headers, body});
+    if (action === 'export' && response.ok && response.headers.get('Content-Type')?.startsWith('application/zip')) {
+        return response.blob();
+    }
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.code !== 0 || action === 'export') {
+        throw new Error(result?.message || '文件传输失败，请刷新核对后再试');
+    }
+    return result.data;
+}
+
+const importDialog = document.querySelector('#import-dialog');
+const importFiles = document.querySelector('#markdown-files');
+const importCategory = document.querySelector('#import-category');
+const importSubmit = importDialog.querySelector('[type=submit]');
+importDialog.oncancel = event => {
+    if (importSubmit.disabled) event.preventDefault();
+};
+importDialog.onclick = event => {
+    if (event.target === importDialog && !importSubmit.disabled) importDialog.close();
+};
+document.querySelector('#import-markdown').onclick = () => {
+    importFiles.value = '';
+    fillPicker(importCategory, '未分类');
+    importCategory.value = categories.has(scope) ? scope : '';
+    showForm(importDialog, async () => {
+        const files = [...importFiles.files];
+        if (!files.length || files.length > 30) throw new Error('每批请选择 1 至 30 个文件');
+        const data = new FormData();
+        for (const file of files) {
+            if (!/\.(md|markdown)$/i.test(file.name)) throw new Error(file.name + ' 不是 Markdown 文件');
+            if (file.size > 320 * 1024) throw new Error(file.name + ' 超过 320 KiB');
+            data.append('files', file);
+        }
+        const target = importCategory.value;
+        if (target) data.append('categoryId', target);
+        const cancel = importDialog.querySelector('.dismiss');
+        importFiles.disabled = importCategory.disabled = cancel.disabled = true;
+        importSubmit.textContent = '正在导入…';
+        try {
+            const count = await transferMarkdown('import', data);
+            statusFilter = 'draft';
+            query.value = '';
+            scope = target || 'unclassified';
+            toast('已新建 ' + count + ' 篇草稿');
+            await changeFilter();
+        } catch (error) {
+            if (error instanceof TypeError) throw new Error('连接中断，请刷新核对草稿后再试');
+            throw error;
+        } finally {
+            importFiles.disabled = importCategory.disabled = cancel.disabled = false;
+            importSubmit.textContent = '导入草稿';
+        }
+    });
+};
+
+const exportButton = document.querySelector('#export-markdown');
+exportButton.onclick = async () => {
+    if (!selected.size || selected.size > 30) return toast('每批请选择 1 至 30 篇文章导出');
+    exportButton.disabled = true;
+    exportButton.textContent = '打包中…';
+    try {
+        const ids = [...selected.keys()].map(Number);
+        const zip = await transferMarkdown('export', JSON.stringify({ids}));
+        const download = document.createElement('a');
+        download.href = URL.createObjectURL(zip);
+        download.download = 'articles.zip';
+        download.click();
+        setTimeout(() => URL.revokeObjectURL(download.href), 60000);
+    } catch (error) {
+        toast(error instanceof TypeError ? '文件下载失败，请检查网络后重试' : error.message);
+    } finally {
+        exportButton.textContent = '导出 Markdown';
+        exportButton.disabled = false;
+    }
+};
+
 function source(row) {
     return {id: row.dataset.id, category: row.dataset.category || ''};
 }
@@ -311,7 +392,7 @@ documentsPanel.addEventListener('click', async event => {
         const title = row.querySelector('.row-title').textContent;
         row.querySelector('details').open = false;
         confirmAction((remove ? '永久删除' : '撤回') + '《' + title + '》？',
-            remove ? '草稿和公开版本都会删除，无法找回。' : '文章不再公开，草稿仍会保留。',
+            remove ? '草稿、公开版本和全部历史版本都会删除，无法找回。' : '文章不再公开，草稿和历史版本仍会保留。',
             remove ? '确认删除' : '确认撤回',
             async () => {
                 await api('articles/' + item.id + (remove ? '' : '/unpublish'),

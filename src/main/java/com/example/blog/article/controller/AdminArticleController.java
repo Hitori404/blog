@@ -10,6 +10,8 @@ import com.example.blog.article.dto.DashboardQueryDTO;
 import com.example.blog.article.dto.PreviewDTO;
 import com.example.blog.article.service.ArticleService;
 import com.example.blog.article.service.DashboardService;
+import com.example.blog.article.vo.ArticleRevisionSummaryVO;
+import com.example.blog.article.vo.ArticleRevisionVO;
 import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.article.vo.DashboardSelectionVO;
 import com.example.blog.common.result.Result;
@@ -37,6 +39,18 @@ public class AdminArticleController {
     private final ArticleService articleService;
     private final DashboardService dashboardService;
     private final Markdown markdown;
+
+    /** 返回指定文章的版本号和保存时间，包括最新草稿，文章不存在时返回 404。 */
+    @GetMapping("/articles/{id}/revisions")
+    public Result<List<ArticleRevisionSummaryVO>> revisions(@PathVariable long id) {
+        return Result.success(articleService.listRevisions(id));
+    }
+
+    /** 仅按需读取管理员选中的历史版本原文，版本不属于该文章时返回 404。 */
+    @GetMapping("/articles/{id}/revisions/{version}")
+    public Result<ArticleRevisionVO> revision(@PathVariable long id, @PathVariable long version) {
+        return Result.success(articleService.getRevision(id, version));
+    }
 
     /** 全选时跨页读取所有命中项的标识和原分类，供批量移动进行冲突校验。 */
     @GetMapping("/articles/selection")

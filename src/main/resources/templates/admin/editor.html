@@ -21,6 +21,7 @@
       <select th:replace="~{admin/categories :: picker}"></select>
       <button id="add-category" class="round" title="新建分类" aria-label="新建分类"><i data-icon="plus"></i></button>
       <small id="category-hint" th:hidden="${article == null}">更改分类即时保存</small>
+      <button class="text-link" id="revisions" th:hidden="${article == null}">历史版本</button>
     </div>
     <input id="title" aria-label="文章标题" placeholder="输入文章标题" maxlength="200" th:value="${article?.title}">
     <textarea id="summary" rows="2" aria-label="文章摘要" placeholder="添加摘要（选填）" maxlength="500" th:text="${article?.summary}"></textarea>
@@ -43,7 +44,7 @@
       <textarea id="content" aria-label="文章正文" maxlength="100000" spellcheck="false" placeholder="开始写作，支持 Markdown…" th:text="${article?.content}"></textarea>
       <div class="prose" id="preview"></div>
     </div>
-    <div class="between"><small id="count"></small><small>Markdown · Ctrl + S 保存</small></div>
+    <div class="between"><small id="count"></small><small>自动保存草稿 · Ctrl + S 保存</small></div>
   </section>
   <aside class="panel assistant">
     <h3><i data-icon="magic"></i>Codex 写作助手</h3>
@@ -62,8 +63,31 @@
   </aside>
 </main>
 <dialog th:replace="~{admin/categories :: form}"></dialog>
+<dialog id="recover-dialog" aria-labelledby="recover-label">
+  <h3 id="recover-label">发现未保存的本地草稿</h3>
+  <select id="recover-items" aria-label="选择本地草稿"></select>
+  <div id="recover-preview"></div>
+  <p id="recover-note"></p>
+  <div class="actions">
+    <button class="text-link" id="discard-recovery">丢弃这份</button>
+    <button class="btn secondary" id="later">稍后</button>
+    <button class="btn" id="recover">恢复到编辑器</button>
+  </div>
+</dialog>
+<dialog id="versions" aria-labelledby="versions-heading">
+  <div class="between">
+    <h2 id="versions-heading">历史版本</h2>
+    <button class="round dismiss" aria-label="关闭"><i data-icon="close"></i></button>
+  </div>
+  <div class="version-pickers">
+    <label>原版本<select id="version-from"></select></label>
+    <label>对比版本<select id="version-to"></select></label>
+  </div>
+  <small id="version-state" role="status"></small>
+  <div id="changes"></div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 <script defer src="/vendor/highlight.min.js"></script>
 <script defer src="/admin.js"></script>
-<script defer src="/editor.js"></script>
+<script type="module" src="/editor.js"></script>
 </body></html>

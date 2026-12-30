@@ -50,6 +50,6 @@ if (posts) {
     });
 }
 document.querySelector('#random')?.addEventListener('click', event => {
-    const links = posts.querySelectorAll('a');
+    const links = posts.querySelectorAll('.post-link');
     event.currentTarget.href = links[Math.floor(Math.random() * links.length)].href;
 });

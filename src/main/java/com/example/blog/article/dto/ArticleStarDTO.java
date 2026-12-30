@@ -9,5 +9,6 @@ import jakarta.validation.constraints.NotNull;
  * @param starred true 添加星标，false 取消星标，不能为空
  */
 public record ArticleStarDTO(
-        @JsonDeserialize(using = StarredDeserializer.class) @NotNull(message = "缺少星标状态") Boolean starred) {
+        @JsonDeserialize(using = OrganizationBooleanDeserializer.class)
+        @NotNull(message = "缺少星标状态") Boolean starred) {
 }

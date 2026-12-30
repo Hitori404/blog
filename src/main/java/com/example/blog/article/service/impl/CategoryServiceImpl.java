@@ -80,6 +80,7 @@ public class CategoryServiceImpl implements CategoryService {
             int affected = categoryMapper.update(Wrappers.<Category>lambdaUpdate()
                     .eq(Category::getId, id).eq(Category::getVersion, dto.version())
                     .set(Category::getName, dto.name()).set(Category::getParentId, dto.parentId())
+                    .set(dto.visible() != null, Category::isVisible, dto.visible())
                     .set(Category::getVersion, dto.version() + 1));
             if (affected != 1) {
                 throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);

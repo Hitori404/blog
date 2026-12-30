@@ -3,14 +3,41 @@
 <head th:replace="~{layout :: head(${post.title}, null)}"></head>
 <body>
 <header th:replace="~{layout :: siteNav('')}"></header>
-<main class="wrap narrow panel">
-  <a href="/" class="text-link"><i data-icon="back"></i>返回首页</a>
-  <h1 class="article-title" th:text="${post.title}"></h1>
-  <time><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy 年 MM 月 dd 日')}"></span></time>
-  <article class="prose reading" th:utext="${html}"></article>
-  <a href="/archive" class="text-link">更多文章 <i data-icon="next"></i></a>
+<progress id="reading-progress" max="100" value="0" aria-label="阅读进度" hidden></progress>
+<main class="wrap narrow panel reader" th:attr="data-article-id=${post.id}">
+  <header>
+    <div class="between">
+      <a href="/" class="text-link"><i data-icon="back"></i>返回首页</a>
+      <button id="bookmark" class="text-link" aria-pressed="false" hidden>
+        <i data-icon="bookmark"></i><span>收藏</span>
+      </button>
+    </div>
+    <h1 class="article-title" th:text="${post.title}"></h1>
+    <div class="metadata">
+      <time th:datetime="${post.publishedAt}"><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy 年 MM 月 dd 日')}"></span></time>
+      <a class="post-category" th:if="${postCategory != null}" th:href="@{/categories/{id}(id=${postCategory.id})}" th:text="${postCategory.name}"></a>
+      <span id="reading-time"></span>
+      <button id="resume" class="text-link" hidden></button>
+    </div>
+    <small id="reading-error" class="error" role="status" hidden></small>
+  </header>
+  <details class="contents" hidden>
+    <summary>文章目录</summary>
+    <nav aria-label="文章目录"></nav>
+  </details>
+  <div class="reader-body">
+    <article class="prose reading" th:utext="${html}"></article>
+    <nav class="adjacent" aria-label="相邻文章" th:if="${previousPost != null || nextPost != null}">
+      <a rel="prev" th:if="${previousPost != null}" th:href="@{/articles/{id}(id=${previousPost.id})}">
+        <span class="text-link"><i data-icon="back"></i>上一篇</span><b th:text="${previousPost.title}"></b>
+      </a>
+      <a rel="next" th:if="${nextPost != null}" th:href="@{/articles/{id}(id=${nextPost.id})}">
+        <span class="text-link">下一篇<i data-icon="next"></i></span><b th:text="${nextPost.title}"></b>
+      </a>
+    </nav>
+    <a href="/archive" class="text-link">更多文章 <i data-icon="next"></i></a>
+  </div>
 </main>
 <script src="/vendor/highlight.min.js"></script>
-<script src="/highlight.js"></script>
 </body>
 </html>

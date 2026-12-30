@@ -28,7 +28,8 @@ const categoryPicker = document.querySelector('#category');
 const categories = new Map();
 for (const option of categoryPicker.options) {
     if (option.value) categories.set(option.value, {
-        name: option.textContent, parent: option.dataset.parent || '', version: Number(option.dataset.version)
+        name: option.textContent, parent: option.dataset.parent || '', version: Number(option.dataset.version),
+        visible: option.dataset.visible === 'true'
     });
 }
 
@@ -87,20 +88,24 @@ function openCategoryForm(parentId, editId, onSaved, moveCount = 0) {
     const dialog = document.querySelector('#category-dialog');
     const input = dialog.querySelector('#category-name');
     const parent = dialog.querySelector('#category-parent');
+    const visible = dialog.querySelector('#category-visible');
     const current = categories.get(editId);
     const title = current ? '编辑分类' : (parentId ? '新建子分类' : '新建分类');
     dialog.querySelector('h3').textContent = moveCount ? '新建分类并移动 ' + moveCount + ' 篇文章' : title;
     dialog.querySelector('[type=submit]').textContent = moveCount ? '创建并移动' : (current ? '保存' : '创建');
     input.value = current?.name || '';
+    visible.checked = current?.visible ?? false;
     fillPicker(parent, '顶层分类', editId);
     parent.value = parentId;
     showForm(dialog, async () => {
-        const body = {name: input.value.trim(), parentId: Number(parent.value) || null};
+        const body = {name: input.value.trim(), parentId: Number(parent.value) || null, visible: visible.checked};
         if (!body.name) throw new Error('请填写分类名称');
         if (current) body.version = current.version;
         const saved = await api(current ? 'categories/' + editId : 'categories', body, current ? 'PUT' : 'POST');
         const key = String(saved.id);
-        categories.set(key, {name: saved.name, parent: String(saved.parentId || ''), version: saved.version});
+        categories.set(key, {
+            name: saved.name, parent: String(saved.parentId || ''), version: saved.version, visible: saved.visible
+        });
         await onSaved(key);
     });
     input.select();

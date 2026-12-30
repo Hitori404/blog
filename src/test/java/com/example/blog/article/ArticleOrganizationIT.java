@@ -54,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         VALUES (57, '发布标题', '公开摘要', '已发布正文', 2, '2025-02-02 10:00:00');
         """)
 @Sql("/schema.sql")
+@Sql("/db/migration/V3__public_categories.sql")
 class ArticleOrganizationIT {
     private final ArticleService articles;
     private final CategoryService categories;

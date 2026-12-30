@@ -40,11 +40,14 @@
         <h1 id="scope-name">全部文章</h1>
         <div class="actions" id="folder-actions" hidden>
           <button id="add-child" class="round" aria-label="新建子分类" title="新建子分类"><i data-icon="plus"></i></button>
-          <button id="edit-category" class="round" aria-label="编辑分类" title="重命名或移动分类"><i data-icon="write"></i></button>
+          <button id="edit-category" class="round" aria-label="编辑分类" title="编辑分类与公开状态"><i data-icon="write"></i></button>
           <button id="delete-category" class="round danger" aria-label="删除分类" title="删除分类"><i data-icon="trash"></i></button>
         </div>
       </div>
-      <label class="query"><i data-icon="search"></i><input type="search" id="query" placeholder="搜索标题或摘要" aria-label="搜索标题或摘要" maxlength="500" th:value="${filters.q}"></label>
+      <div class="actions library-tools">
+        <button id="import-markdown" class="text-link" aria-haspopup="dialog">导入 Markdown</button>
+        <label class="query"><i data-icon="search"></i><input type="search" id="query" placeholder="搜索标题或摘要" aria-label="搜索标题或摘要" maxlength="500" th:value="${filters.q}"></label>
+      </div>
     </div>
     <div class="list-controls">
       <input type="checkbox" id="select-all" aria-label="全选当前结果" title="全选当前结果（含其他页）">
@@ -57,6 +60,7 @@
       <div id="selection" hidden>
         <span></span>
         <button class="text-link" id="batch-move"><i data-icon="move"></i>移动到</button>
+        <button class="text-link" id="export-markdown" title="将选中文章的最新草稿打包为 ZIP，包含未发布的修改">导出 Markdown</button>
         <button id="clear-selection">取消选择</button>
       </div>
       <small id="result-count" role="status" th:text="|${drafts.total} 篇|"></small>
@@ -122,6 +126,23 @@
   </section>
 </main>
 <dialog th:replace="~{admin/categories :: form}"></dialog>
+<dialog id="import-dialog" aria-labelledby="import-title">
+  <form>
+    <h3 id="import-title">导入 Markdown</h3>
+    <p>每个文件新建一篇草稿，同名文章也会保留。任一文件不符合要求，整批取消。</p>
+    <label>选择文件
+      <input type="file" id="markdown-files" accept=".md,.markdown" multiple required aria-describedby="file-limits">
+    </label>
+    <small id="file-limits">支持 UTF-8 的 .md 和 .markdown 文件。每批最多 30 篇，单个文件不超过 320 KiB，正文最多 10 万字符。</small>
+    <label>导入到<select id="import-category"></select></label>
+    <small>普通文件取首行一级标题或文件名作为标题。本站导出的 ZIP 请先解压，再选择其中的文件以保留标题和摘要。</small>
+    <p class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn secondary dismiss">取消</button>
+      <button class="btn" type="submit">导入草稿</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="move-dialog" aria-labelledby="move-title">
   <form>
     <h3 id="move-title">移动文章</h3>

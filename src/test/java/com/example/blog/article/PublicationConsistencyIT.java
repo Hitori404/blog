@@ -8,6 +8,7 @@ import com.example.blog.article.service.ArticleService;
 import com.example.blog.article.service.CategoryService;
 import com.example.blog.article.service.DashboardService;
 import com.example.blog.article.vo.ArticlePageVO;
+import com.example.blog.article.vo.ArticleRevisionSummaryVO;
 import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.article.vo.CategoryVO;
 import com.example.blog.common.exception.BusinessException;
@@ -45,6 +46,32 @@ class PublicationConsistencyIT {
         this.dashboard = dashboard;
         this.transactions = transactions;
         this.jdbc = jdbc;
+    }
+
+    @Test
+    @DisplayName("旧库草稿和发布稿版本不连续时只展示可还原的内容，撤回回滚不产生历史")
+    void preserveExistingVersions() {
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("""
+                    INSERT INTO article (id, title, summary, content, version, created_at, updated_at)
+                    VALUES (2030, '草稿', '', '仍在编辑', 8, now(), now())
+                    """);
+            jdbc.update("""
+                    INSERT INTO published_article (article_id, title, summary, content, version, published_at)
+                    VALUES (2030, '公开', '', '早期内容', 2, now())
+                    """);
+            assertThat(articles.listRevisions(2030)).extracting(ArticleRevisionSummaryVO::version)
+                    .containsExactly(8L, 2L);
+            articles.unpublishArticle(2030, 8);
+            articles.updateArticle(2030, new ArticleUpdateDTO("新版本", "", "编辑完毕", 9L));
+            assertThat(articles.listRevisions(2030)).extracting(ArticleRevisionSummaryVO::version)
+                    .containsExactly(10L, 9L, 8L, 2L);
+            assertThat(articles.getRevision(2030, 2).content()).isEqualTo("早期内容");
+            assertThat(articles.getRevision(2030, 8).content()).isEqualTo("仍在编辑");
+            status.setRollbackOnly();
+        });
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM article_revision WHERE article_id = 2030", Long.class))
+                .isZero();
     }
 
     @Test

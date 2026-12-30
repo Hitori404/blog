@@ -15,7 +15,10 @@ import com.example.blog.article.mapper.PublicationCursor;
 import com.example.blog.article.mapper.PublishedArticleMapper;
 import com.example.blog.article.service.ArticleService;
 import com.example.blog.article.service.CategoryService;
+import com.example.blog.article.vo.ArticleNeighborsVO;
 import com.example.blog.article.vo.ArticlePageVO;
+import com.example.blog.article.vo.ArticleRevisionSummaryVO;
+import com.example.blog.article.vo.ArticleRevisionVO;
 import com.example.blog.article.vo.ArticleSummaryVO;
 import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.article.vo.PublishedArticleSummaryVO;
@@ -160,6 +163,26 @@ public class ArticleServiceImpl implements ArticleService {
 
     /** {@inheritDoc} */
     @Override
+    public List<ArticleRevisionSummaryVO> listRevisions(long id) {
+        List<ArticleRevisionSummaryVO> revisions = articleMapper.listRevisions(id);
+        if (revisions.isEmpty()) {
+            throw new BusinessException(ArticleErrorCode.ARTICLE_NOT_FOUND);
+        }
+        return revisions;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public ArticleRevisionVO getRevision(long id, long version) {
+        ArticleRevisionVO revision = articleMapper.getRevision(id, version);
+        if (revision == null) {
+            throw new BusinessException(ArticleErrorCode.ARTICLE_NOT_FOUND);
+        }
+        return revision;
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public List<ArticleSummaryVO> listArticles() {
         return converter.toSummaryVOList(articleMapper.listWithPublication());
     }
@@ -172,6 +195,19 @@ public class ArticleServiceImpl implements ArticleService {
             throw new BusinessException(ArticleErrorCode.ARTICLE_NOT_FOUND);
         }
         return converter.toPublishedVO(snapshot);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ArticleNeighborsVO getNeighbors(PublishedArticleVO post) {
+        return new ArticleNeighborsVO(neighbor(post, true), neighbor(post, false));
+    }
+
+    private PublishedArticleSummaryVO neighbor(PublishedArticleVO post, boolean previous) {
+        PublicationCursor cursor = new PublicationCursor(post.publishedAt(), post.id(), previous);
+        List<PublishedArticle> rows = publishedMapper.pageByTitle(null, 0, 1, cursor);
+        return rows.isEmpty() ? null : converter.toPublishedSummaryVO(rows.getFirst());
     }
 
     /** {@inheritDoc} */

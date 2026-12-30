@@ -1,4 +1,5 @@
-'use strict';
+import {createRecovery} from './recovery.js';
+import {showVersions} from './versions.js';
 
 const select = selector => document.querySelector(selector);
 const fields = ['title', 'summary', 'content'].map(id => select('#' + id));
@@ -13,10 +14,17 @@ const live = select('#live');
 const addCategory = select('#add-category');
 const aiButtons = [...document.querySelectorAll('[data-ai]')];
 const selectionButton = select('[data-ai=selection]');
+const revisions = select('#revisions');
+const recovery = createRecovery();
 let id = sheet.dataset.id;
 let version = Number(sheet.dataset.version);
 let dirty = false;
 let saving = false;
+let composing = false;
+let autoTimer;
+let autoPaused = false;
+let edits = 0;
+let firstEdit = 0;
 let generating = false;
 let previewTimer;
 let revision = 0;
@@ -42,8 +50,7 @@ function lockSaving(locked) {
 async function chooseCategory(category) {
     categoryPicker.value = category;
     if (!id) {
-        dirty = true;
-        state.textContent = '尚未保存';
+        changed();
         return;
     }
     lockSaving(true);
@@ -66,18 +73,56 @@ addCategory.onclick = () => openCategoryForm('', null, key => {
 });
 
 function refreshCount() {
-    select('#count').textContent = content.value.replace(/\s/g, '').length + ' 字';
+    select('#count').textContent = Array.from(content.value.replace(/\s/g, '')).length + ' 字';
+}
+
+function readDraft() {
+    return {title: titleField.value, summary: summary.value, content: content.value};
+}
+
+function backup() {
+    if (dirty) recovery.save({...readDraft(), id, version, category: categoryPicker.value, autoPaused});
+}
+
+// 停笔三秒后保存。持续输入时每三十秒保存一次，输入法选词和未完成的写入优先。
+function scheduleSave() {
+    clearTimeout(autoTimer);
+    if (autoPaused || !dirty || composing || !titleField.value.trim()) return;
+    const delay = Math.max(0, Math.min(3000, firstEdit + 30000 - Date.now()));
+    autoTimer = setTimeout(() => {
+        if (saving) autoTimer = setTimeout(scheduleSave, 500);
+        else if (dirty && !composing) persist(false, true);
+    }, delay);
 }
 
 function changed() {
+    edits++;
+    if (!firstEdit) firstEdit = Date.now();
     dirty = true;
-    state.textContent = '尚未保存';
+    state.textContent = autoPaused ? '请检查修改并手动保存' : '尚未保存';
+    backup();
+    scheduleSave();
     refreshCount();
     schedulePreview();
 }
 
-fields.forEach(field => field.addEventListener('input', changed));
+fields.forEach(field => {
+    field.addEventListener('input', changed);
+    field.addEventListener('compositionstart', () => { composing = true; });
+    field.addEventListener('compositionend', () => { composing = false; scheduleSave(); });
+});
 refreshCount();
+window.addEventListener('pagehide', backup);
+function restoreDraft(item, stale) {
+    for (const field of fields) field.value = item[field.id];
+    if (!id) categoryPicker.value = categories.has(item.category) ? item.category : '';
+    autoPaused = stale;
+    changed();
+}
+// 模块加载前浏览器可能已恢复表单，或用户已经开始输入。
+if (fields.some(field => field.value !== field.defaultValue.replace(/\r\n?/g, '\n'))) changed();
+else recovery.offer(id, version, readDraft(), restoreDraft);
+revisions.onclick = () => showVersions(id, readDraft(), dirty);
 window.addEventListener('beforeunload', event => {
     if (dirty || saving) {
         event.preventDefault();
@@ -91,48 +136,68 @@ document.addEventListener('keydown', event => {
     }
 });
 
-function showSaved(article) {
-    id = article.id;
+function showSaved(article, submitted) {
+    id = String(article.id);
     sheet.dataset.id = id;
+    sheet.dataset.version = article.version;
     sheet.dataset.category = String(article.categoryId || '');
     displayCategory(sheet.dataset.category);
     select('#category-hint').hidden = false;
+    revisions.hidden = false;
     version = article.version;
     history.replaceState(null, '', '/admin/editor?id=' + id);
-    titleField.value = article.title;
-    dirty = false;
+    // 正在自动保存时编辑器仍可输入，旧请求返回后只更新版本号，绝不写回过期文本。
+    dirty = edits !== submitted;
+    autoPaused = false;
+    if (dirty) {
+        backup();
+        scheduleSave();
+    } else {
+        titleField.value = article.title;
+        recovery.clear();
+    }
     live.href = '/articles/' + id;
     live.hidden = !article.published;
     publish.querySelector('span').textContent = article.published ? '更新发布' : '发布';
-    state.textContent = article.modified ? '有未发布修改' : (article.published ? '已发布' : '草稿已保存');
+    if (dirty) state.textContent = '尚未保存';
+    else state.textContent = article.modified ? '有未发布修改' : (article.published ? '已发布' : '草稿已保存');
 }
 
-async function persist(makePublic) {
+async function persist(makePublic, automatic = false) {
     if (saving) return;
     if (!titleField.value.trim()) {
         titleField.focus();
         return toast('请先填写文章标题');
     }
     if (makePublic && !content.value.trim()) return toast('发布前请填写正文');
+    clearTimeout(autoTimer);
+    firstEdit = 0;
+    const submitted = edits;
     lockSaving(true);
-    fields.forEach(field => field.readOnly = true);
+    if (!automatic) fields.forEach(field => field.readOnly = true);
+    state.textContent = automatic ? '自动保存中…' : '正在保存…';
     try {
         if (dirty || !id) {
-            const body = {title: titleField.value, summary: summary.value, content: content.value};
+            const body = readDraft();
             if (id) body.version = version;
             else body.categoryId = Number(categoryPicker.value) || null;
-            showSaved(await api(id ? 'articles/' + id : 'articles', body, id ? 'PUT' : 'POST'));
+            showSaved(await api(id ? 'articles/' + id : 'articles', body, id ? 'PUT' : 'POST'), submitted);
         }
-        if (makePublic) showSaved(await api('articles/' + id + '/publish', {version}));
-        toast(makePublic ? '已发布，可查看公开文章' : '已保存草稿');
+        if (makePublic) showSaved(await api('articles/' + id + '/publish', {version}), submitted);
+        if (automatic && !dirty) state.textContent = '草稿已自动保存';
+        if (!automatic) toast(makePublic ? '已发布，可查看公开文章' : '已保存草稿');
     } catch (error) {
+        clearTimeout(autoTimer);
+        autoPaused = true;
+        backup();
+        state.textContent = dirty ? '未能保存，请检查后手动保存' : '发布失败';
         toast(error.message);
     } finally {
         lockSaving(false);
         fields.forEach(field => field.readOnly = false);
     }
 }
-save.onclick = () => persist(false);
+save.onclick = () => dirty || !id ? persist(false) : toast('没有未保存的修改');
 publish.onclick = () => persist(true);
 
 function schedulePreview() {

@@ -1,0 +1,21 @@
+.library-tools, #selection { white-space: nowrap; }
+#import-dialog { width: min(92%, 480px); }
+#import-dialog p, #import-dialog label { margin: 14px 0 6px; font-size: 14px; display: block; }
+#import-dialog small { display: block; line-height: 1.6; color: var(--muted); }
+#import-dialog select, #markdown-files {
+    color: var(--text); background: var(--bg); display: block; width: 100%; margin-top: 6px;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; font: inherit;
+}
+#markdown-files::file-selector-button {
+    font: inherit; color: var(--accent); background: var(--wash); padding: 6px 10px; border: none;
+    border-radius: 8px; margin-right: 10px; cursor: pointer;
+}
+#import-dialog .actions { margin-top: 22px; }
+@media (max-width: 650px) {
+    .library-tools { width: 100%; gap: 12px; justify-content: space-between; }
+    .library-tools .query { min-width: 0; flex: 1; }
+    .library-tools .query input { width: 0; }
+    .library-tools .text-link, #selection .text-link { font-size: 13px; gap: 4px; }
+    .list-controls:has(#selection:not([hidden])) { height: auto; min-height: 50px; padding: 9px 0; }
+    #selection { height: auto; flex-wrap: wrap; gap: 6px 12px; }
+}

@@ -1,13 +1,17 @@
 package com.example.blog.contribution.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.example.blog.contribution.dto.BatchDeleteSubmissionDTO;
+import com.example.blog.contribution.dto.BatchPublishDTO;
 import com.example.blog.contribution.entity.Submission;
 import com.example.blog.contribution.vo.BylineVO;
 import com.example.blog.contribution.vo.SubmissionVO;
+import org.apache.ibatis.annotations.MapKey;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
+import java.util.Map;
 
 /** 以作者或待审状态为边界读写稿件。 */
 @Mapper
@@ -29,6 +33,13 @@ public interface SubmissionMapper extends BaseMapper<Submission> {
 
     /** 审核时锁定待审稿，返回 null 表示稿件已离开队列。 */
     Submission lockPending(@Param("id") long id);
+
+    /** 按标识升序锁定版本相符的待审稿，返回按标识索引的原稿，调用方须核对数量。 */
+    @MapKey("id")
+    Map<Long, Submission> lockPendingBatch(@Param("items") List<BatchPublishDTO.Item> items);
+
+    /** 锁定并删除指定版本的待审原稿，返回实际删除数，调用方须在数量不符时回滚。 */
+    int deletePendingBatch(@Param("items") List<BatchDeleteSubmissionDTO.Item> items);
 
     /** 分类加锁后检查是否关联非本人文章，包含已撤回稿和管理员独立创建的草稿。 */
     boolean hasOtherArticles(@Param("categoryId") long categoryId, @Param("username") String username);

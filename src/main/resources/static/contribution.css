@@ -15,6 +15,27 @@
 .queue article { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 0; }
 .queue article + article { border-top: 1px solid var(--line); }
 .queue article > div:first-child { min-width: 0; }
+.queue .review-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; }
+.review-row .metadata { overflow-wrap: anywhere; }
+.review-row:has(:checked) h2 { color: var(--accent); }
+.queue input[type=checkbox] {
+    width: 17px; height: 17px; margin: 0; padding: 0; accent-color: var(--primary); cursor: pointer;
+}
+#review-toolbar {
+    position: sticky; top: 0; z-index: 1; background: var(--paper); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 0; font-size: 14px;
+}
+#review-toolbar label { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+#review-count { color: var(--accent); }
+#review-clear { color: var(--muted); }
+#review-batch { width: min(92%, 620px); padding: clamp(16px, 4vw, 26px); }
+#review-batch p { margin: 10px 0; font-size: 14px; }
+#review-batch [value=delete] { background: #b62743; }
+#batch-items { max-height: 45dvh; overflow: auto; margin: 0; padding: 0 5px 0 26px; font-size: 14px; }
+#batch-items li { padding-block: 10px; overflow-wrap: anywhere; }
+#batch-items li + li { border-top: 1px solid var(--line); }
+#batch-items li::marker { color: var(--faint); }
+#batch-items select { font-size: 14px; padding: 7px 10px; margin-bottom: 0; }
 .contributions .actions { flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; gap: 16px; font-size: 14px; }
 .contributions .metadata { gap: 10px; }
 .contributions .badge { color: var(--accent); background: var(--wash); border-radius: 8px; padding: 3px 10px; }
@@ -49,6 +70,11 @@
     .contributions .nav nav { order: 3; width: 100%; justify-content: space-around; padding-bottom: 6px; }
     .contributions .nav .actions { margin-left: auto; }
     .queue article { align-items: flex-start; flex-direction: column; gap: 12px; }
+    .queue .review-row { grid-template-columns: auto minmax(0,1fr); }
+    .queue .review-pick { margin-top: 6px; }
+    .review-row .actions { grid-column: 2; justify-self: end; }
+    #review-toolbar { gap: 8px; padding: 10px 0; font-size: 13px; }
+    #review-toolbar .actions { width: 100%; justify-content: space-between; gap: 8px; }
     .contributions .queue .actions { margin: 0; }
     .contributions h1 { font-size: 21px; }
     .contributions .btn { padding-inline: 14px; }

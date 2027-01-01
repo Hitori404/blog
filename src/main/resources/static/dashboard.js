@@ -171,11 +171,11 @@ selectAll.onchange = async () => {
         const result = await response.json();
         if (request !== current) return;
         if (!response.ok || result.code !== 0) throw new Error(result.message || '全选失败，请重试');
-        // 保存用户全选这一刻的原归属。不在提交移动时二次展开条件，避免误移新增文章。
+        // 只使用全选时的归属和版本，移动或删除时不再展开查询条件，避免误处理后续新增文章。
         selected.clear();
         result.data.forEach(item => {
             const id = String(item.id);
-            selected.set(id, {id, category: String(item.categoryId ?? '')});
+            selected.set(id, {id, category: String(item.categoryId ?? ''), version: item.version});
         });
         if (selected.size !== Number(results.dataset.total)) await loadPage();
     } catch (error) {
@@ -212,21 +212,29 @@ document.querySelector('#delete-category').onclick = () => {
 function confirmAction(title, detail, label, submit, nextScope = scope) {
     const modal = document.querySelector('#confirm');
     const proceed = modal.querySelector('#proceed');
+    const cancel = modal.querySelector('.dismiss');
     modal.querySelector('h3').textContent = title;
     modal.querySelector('p').textContent = detail;
     proceed.textContent = label;
+    // 请求发出后不能再取消，避免关闭确认框后重新勾选的文章被上一次回调清空。
+    modal.oncancel = event => {
+        if (proceed.disabled) event.preventDefault();
+    };
+    modal.onclick = event => {
+        if (event.target === modal && !proceed.disabled) modal.close();
+    };
     proceed.onclick = async () => {
-        proceed.disabled = true;
+        proceed.disabled = cancel.disabled = true;
         try {
             await submit();
             if (nextScope !== scope) return reloadAt(nextScope);
             modal.close();
-            proceed.disabled = false;
             await loadPage();
         } catch (error) {
             modal.close();
             toast(error.message);
-            proceed.disabled = false;
+        } finally {
+            proceed.disabled = cancel.disabled = false;
         }
     };
     modal.showModal();
@@ -265,6 +273,23 @@ function openMove(items) {
     showForm(dialog, () => moveRows(items, categoryPicker.value));
 }
 document.querySelector('#batch-move').onclick = () => openMove([...selected.values()]);
+document.querySelector('#batch-delete').onclick = () => {
+    const articles = [...selected.values()].map(item => ({id: Number(item.id), version: item.version}));
+    if (!articles.length) return;
+    if (articles.some(item => !Number.isSafeInteger(item.id) || !Number.isSafeInteger(item.version))) {
+        return toast('无法核对所选文章的标识或版本，请刷新后重试');
+    }
+    const visible = results.querySelectorAll('.pick:checked').length;
+    const extra = articles.length > visible ? '其中 ' + (articles.length - visible) + ' 篇不在当前页。' : '';
+    confirmAction('永久删除选中的 ' + articles.length + ' 篇文章？',
+        extra + '草稿、公开版本、全部历史版本和关联投稿原稿都会删除，无法找回。',
+        '确认删除', async () => {
+            await api('articles/batch', {articles}, 'DELETE');
+            selected.clear();
+            updateSelection();
+            toast('已删除 ' + articles.length + ' 篇文章');
+        });
+};
 
 // 上传使用浏览器生成的 multipart 边界，下载返回压缩包。两者沿用后台防伪令牌。
 async function transferMarkdown(action, body) {
@@ -348,7 +373,7 @@ exportButton.onclick = async () => {
 };
 
 function source(row) {
-    return {id: row.dataset.id, category: row.dataset.category || ''};
+    return {id: row.dataset.id, category: row.dataset.category || '', version: Number(row.dataset.version)};
 }
 
 documentsPanel.addEventListener('change', event => {

@@ -29,6 +29,12 @@
         <where><include refid="titleFilter"/></where>
     </select>
 
+    <select id="listPublishedIds" resultType="long">
+        SELECT article_id FROM published_article
+        ORDER BY article_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
     <select id="pageByTitle" resultType="com.example.blog.article.entity.PublishedArticle">
         SELECT article_id, title, summary, published_at
         FROM published_article

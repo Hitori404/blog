@@ -44,6 +44,23 @@
         SELECT id, username, title, summary, content, status, version
         FROM submission WHERE id = #{id} AND status = 'PENDING' FOR UPDATE
     </select>
+    <!-- 通过和删除以相同顺序加锁。等待锁时若其他管理员已处理，数据库会重查状态与版本。 -->
+    <sql id="lockReviewSelection">
+        FROM submission WHERE status = 'PENDING' AND (id, version) IN
+        <foreach collection="items" item="item" open="(" separator="," close=")">
+            (#{item.id}, #{item.version})
+        </foreach>
+        ORDER BY id FOR UPDATE
+    </sql>
+    <select id="lockPendingBatch" resultType="com.example.blog.contribution.entity.Submission">
+        SELECT id, username, title, summary, content, status, version
+        <include refid="lockReviewSelection"/>
+    </select>
+    <!-- 只删除已锁定的待审版本，无需取回正文。实际行数不足时，业务事务会撤销全部删除。 -->
+    <delete id="deletePendingBatch">
+        WITH selected AS (SELECT id <include refid="lockReviewSelection"/>)
+        DELETE FROM submission s USING selected WHERE s.id = selected.id
+    </delete>
     <!-- 正式文章未必来自投稿，不能用投稿表或公开快照表作为检查范围。 -->
     <select id="hasOtherArticles" resultType="boolean">
         SELECT EXISTS (

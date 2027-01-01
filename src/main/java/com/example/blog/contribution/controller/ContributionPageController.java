@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.security.Principal;
+import java.util.List;
 
 /** 账号管理、作者工作台和审核页面，访问权限由安全过滤器分别校验。 */
 @Controller
@@ -43,9 +44,13 @@ class ContributionPageController {
 
     @GetMapping("/admin/reviews")
     String reviews(@RequestParam(defaultValue = "1") int page, Model model) {
+        List<SubmissionVO> pending = submissions.listPending(page);
         model.addAttribute("page", page);
         model.addAttribute("review", true);
-        model.addAttribute("items", submissions.listPending(page));
+        model.addAttribute("items", pending);
+        if (!pending.isEmpty()) {
+            model.addAttribute("categories", categories.listCategories());
+        }
         return "contribution/list";
     }
 

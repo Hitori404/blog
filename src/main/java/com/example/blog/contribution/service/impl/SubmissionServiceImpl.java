@@ -4,10 +4,13 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.service.ArticleService;
+import com.example.blog.article.service.CategoryService;
 import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.common.exception.BusinessException;
 import com.example.blog.common.exception.CommonErrorCode;
 import com.example.blog.contribution.convert.SubmissionConverter;
+import com.example.blog.contribution.dto.BatchDeleteSubmissionDTO;
+import com.example.blog.contribution.dto.BatchPublishDTO;
 import com.example.blog.contribution.dto.PublishDTO;
 import com.example.blog.contribution.dto.ReturnDTO;
 import com.example.blog.contribution.dto.SubmissionCreateDTO;
@@ -24,22 +27,27 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** 按作者和版本隔离投稿。只有审核通过的稿件会进入原有文章库和发布缓存。 */
 @Slf4j
 @Service
+@Validated
 @RequiredArgsConstructor
 public class SubmissionServiceImpl implements SubmissionService {
     private final SubmissionMapper submissions;
     private final SubmissionConverter converter;
     private final ArticleService articles;
     private final AuthorCategoryService categories;
+    private final CategoryService articleCategories;
 
     /** {@inheritDoc} */
     @Override
@@ -157,13 +165,54 @@ public class SubmissionServiceImpl implements SubmissionService {
     @Transactional(rollbackFor = Exception.class)
     public SubmissionVO publish(long id, PublishDTO dto) {
         Submission pending = lockReview(id, dto.version());
-        ArticleVO draft = articles.createArticle(converter.toArticle(pending, dto.categoryId()));
+        publishLocked(pending, dto.categoryId());
+        return getOwn(pending.getUsername(), id);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void publishBatch(BatchPublishDTO dto) {
+        List<BatchPublishDTO.Item> items = dto.items();
+        checkUnique(items.stream().map(BatchPublishDTO.Item::id).toList());
+        Map<Long, Submission> locked = submissions.lockPendingBatch(items);
+        if (locked.size() != items.size()) {
+            throw new BusinessException(ContributionErrorCode.CONFLICT);
+        }
+        // 与单篇审核一样先锁稿件后锁分类。各批次按相同顺序锁定目标分类，再按管理员看到的顺序发布。
+        items.stream().map(BatchPublishDTO.Item::categoryId).filter(Objects::nonNull)
+                .distinct().sorted().forEachOrdered(articleCategories::lockCategory);
+        for (BatchPublishDTO.Item item : items) {
+            publishLocked(locked.get(item.id()), item.categoryId());
+        }
+    }
+
+    /** 仅在持有待审稿行锁且已核验版本后调用，正式文章、公开快照和原稿归属必须一起提交。 */
+    private void publishLocked(Submission pending, Long categoryId) {
+        ArticleVO draft = articles.createArticle(converter.toArticle(pending, categoryId));
         articles.publishArticle(draft.id(), draft.version());
-        checkUpdated(submissions.update(advance(id, dto.version())
+        checkUpdated(submissions.update(advance(pending.getId(), pending.getVersion())
                 .set(Submission::getStatus, SubmissionStatus.PUBLISHED)
                 .set(Submission::getArticleId, draft.id())));
-        log.info("审核通过并发布，submissionId={}，articleId={}", id, draft.id());
-        return getOwn(pending.getUsername(), id);
+        log.info("审核通过并发布，submissionId={}，articleId={}", pending.getId(), draft.id());
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deletePendingBatch(BatchDeleteSubmissionDTO dto) {
+        List<BatchDeleteSubmissionDTO.Item> items = dto.items();
+        checkUnique(items.stream().map(BatchDeleteSubmissionDTO.Item::id).toList());
+        if (submissions.deletePendingBatch(items) != items.size()) {
+            throw new BusinessException(ContributionErrorCode.CONFLICT);
+        }
+        log.info("已删除待审原稿，数量={}", items.size());
+    }
+
+    private void checkUnique(List<Long> ids) {
+        if (new HashSet<>(ids).size() != ids.size()) {
+            throw new BusinessException(CommonErrorCode.INVALID);
+        }
     }
 
     /** 等待其他审核事务完成后复核状态和版本，阻止旧窗口批准退回后重投的稿件。 */

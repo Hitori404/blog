@@ -57,6 +57,8 @@
 .library input[type=checkbox] { margin: 0; width: 16px; height: 16px; flex: none; accent-color: var(--primary); cursor: pointer; }
 #result-count { margin-left: auto; white-space: nowrap; }
 #status-tabs, #selection { gap: 26px; height: 100%; }
+.list-controls:has(#selection:not([hidden])) { height: auto; min-height: 50px; padding-block: 9px; }
+#selection { height: auto; flex-wrap: wrap; row-gap: 6px; }
 #status-tabs button { height: 100%; position: relative; }
 #status-tabs [aria-pressed=true] { color: var(--accent); font-weight: 600; }
 #status-tabs [aria-pressed=true]::after {
@@ -96,7 +98,7 @@ button.star .icon { width: 16px; height: 16px; }
 .row-menu a, .row-menu button { width: 100%; gap: 9px; padding: 9px 12px; border-radius: 7px; }
 .row-menu a:hover, .row-menu button:hover { background: var(--bg); }
 .row-menu .icon { width: 16px; }
-.row-menu .danger { color: var(--error); }
+.row-menu .danger, #selection .danger { color: var(--error); }
 .documents .empty { color: var(--faint); }
 .documents .empty .icon { width: 36px; height: 36px; stroke-width: 1.4; }
 .documents .empty p { margin: 10px 0; }

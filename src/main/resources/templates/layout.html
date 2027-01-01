@@ -6,7 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <meta th:if="${csrf != null}" name="csrf" th:content="${csrf.token}">
   <title th:text="${label == '' ? siteName : label + ' · ' + siteName}"></title>
-  <link rel="icon" href="/bocchi-icon.svg">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+  <link th:if="${canonicalUrl != null}" rel="canonical" th:href="${canonicalUrl}">
   <script src="/theme.js"></script>
   <link rel="stylesheet" href="/vendor/github-dark.min.css">
   <link rel="stylesheet" href="/site.css">

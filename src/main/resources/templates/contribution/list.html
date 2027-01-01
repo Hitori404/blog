@@ -12,12 +12,26 @@
   </div>
   <p class="success" role="status" th:if="${param.submitted != null and !review}">已提交审核，管理员通过后将公开。</p>
   <p class="success" role="status" th:if="${param.returned != null and review}">稿件已退回作者。</p>
+  <p class="success" role="status" th:if="${review and param.published != null}">所选稿件已通过并发布。</p>
+  <p class="success" role="status" th:if="${review and param.deleted != null}">所选待审稿件已删除。</p>
   <section class="panel queue" aria-label="稿件列表">
+    <div th:if="${review and !items.isEmpty()}" id="review-toolbar" th:attr="data-page=${page}">
+      <label><input type="checkbox" id="review-all" autocomplete="off">全选本页</label>
+      <output id="review-count" aria-live="polite">已选 0 篇</output>
+      <button type="button" id="review-clear" hidden>取消选择</button>
+      <div class="actions">
+        <button type="button" class="text-link danger" id="batch-delete" disabled><i data-icon="trash"></i>批量删除</button>
+        <button type="button" class="btn" id="batch-publish" disabled>批量通过并发布</button>
+      </div>
+    </div>
     <div class="empty" th:if="${items.isEmpty()}"><i data-icon="draft"></i>
       <h2 th:text="${review ? '暂时没有待审核的稿件' : '这里还没有稿件'}"></h2>
       <p th:unless="${review}">写一篇 Markdown 草稿，完成后提交给管理员审核。</p>
     </div>
-    <article th:each="item : ${items}">
+    <article th:each="item : ${items}" th:classappend="${review} ? 'review-row'">
+      <input th:if="${review}" type="checkbox" class="review-pick" autocomplete="off"
+             th:aria-label="|选择《${item.title}》|"
+             th:attr="data-id=${item.id},data-version=${item.version},data-category=${item.categoryId},data-author=${item.username}">
       <div>
         <h2><a th:href="${review ? '/admin/reviews/' + item.id : '/author/editor?id=' + item.id}" th:text="${item.title}"></a></h2>
         <div class="metadata">
@@ -43,6 +57,23 @@
     <a th:if="${items.size() == 30}" th:href="|?page=${page + 1}|">下一页</a>
   </nav>
 </main>
+<th:block th:if="${review and !items.isEmpty()}">
+  <div hidden><select th:replace="~{admin/categories :: picker}"></select></div>
+  <dialog id="review-batch" aria-labelledby="batch-title" aria-describedby="batch-hint">
+    <form method="post">
+      <h2 id="batch-title"></h2>
+      <p id="batch-hint"></p>
+      <ol id="batch-items"></ol>
+      <p class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn secondary dismiss" autofocus>取消</button>
+        <button type="submit" class="btn"></button>
+      </div>
+    </form>
+  </dialog>
+  <script defer src="/admin.js"></script>
+  <script defer src="/contribution.js"></script>
+</th:block>
 <th:block th:if="${authorCategories != null}">
   <dialog id="author-categories" aria-labelledby="manage-title">
     <form method="post">

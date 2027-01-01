@@ -1,6 +1,7 @@
 package com.example.blog.article;
 
 import com.example.blog.article.dto.ArticleCreateDTO;
+import com.example.blog.article.dto.ArticleDeleteDTO;
 import com.example.blog.article.dto.ArticleMoveDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.dto.CategoryCreateDTO;
@@ -11,6 +12,7 @@ import com.example.blog.article.vo.ArticlePageVO;
 import com.example.blog.article.vo.ArticleRevisionSummaryVO;
 import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.article.vo.CategoryVO;
+import com.example.blog.article.vo.DashboardCountsVO;
 import com.example.blog.common.exception.BusinessException;
 import com.example.blog.support.PostgresTestDatabase;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +23,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.LongStream;
 
@@ -98,6 +101,39 @@ class PublicationConsistencyIT {
         assertThat(home().total()).isOne();
         articles.deleteArticle(last.id(), last.version());
         assertThat(home().total()).isZero();
+    }
+
+    @Test
+    @DisplayName("批量删除遇到末批版本冲突时恢复前批，全部提交后才清理历史并刷新首页和后台计数")
+    void deleteAcrossBatches() {
+        long start = dashboard.getCounts().total();
+        jdbc.update("""
+                INSERT INTO article (id, title, summary, content, version, created_at, updated_at)
+                SELECT n, '待删除', '', '内容', 1, now(), now() FROM generate_series(2001, 2201) AS source(n)
+                """);
+        articles.setStarred(2001, true);
+        articles.publishArticle(2001, 1);
+        List<ArticleDeleteDTO.Target> selected = LongStream.rangeClosed(2001, 2201)
+                .mapToObj(id -> new ArticleDeleteDTO.Target(id, id == 2001 ? 2L : 1L)).toList();
+        articles.updateArticle(2201, new ArticleUpdateDTO("有新版本", "", "修改", 1L));
+        ArticlePageVO cachedPage = home();
+        DashboardCountsVO cachedCounts = dashboard.getCounts();
+        assertThat(cachedCounts.total()).isEqualTo(start + 201);
+
+        assertThatThrownBy(() -> articles.deleteArticles(new ArticleDeleteDTO(selected)))
+                .isInstanceOf(BusinessException.class);
+        assertThat(articles.getPublishedArticle(2001).title()).isEqualTo("待删除");
+        assertThat(articles.listRevisions(2001)).hasSize(2);
+        assertThat(home()).isSameAs(cachedPage);
+        assertThat(dashboard.getCounts()).isSameAs(cachedCounts);
+
+        List<ArticleDeleteDTO.Target> refreshed = new ArrayList<>(selected);
+        refreshed.set(200, new ArticleDeleteDTO.Target(2201L, 2L));
+        articles.deleteArticles(new ArticleDeleteDTO(refreshed));
+        assertThat(home().total()).isEqualTo(cachedPage.total() - 1);
+        assertThat(dashboard.getCounts().total()).isEqualTo(start);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM article_revision WHERE article_id BETWEEN 2001 AND 2201",
+                Long.class)).isZero();
     }
 
     @Test

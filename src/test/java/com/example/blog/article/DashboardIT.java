@@ -27,11 +27,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -46,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithMockUser(roles = "ADMIN")
 class DashboardIT {
     private static final String SELECTION = "/api/admin/articles/selection";
+    private static final String DELETE_BATCH = "/api/admin/articles/batch";
     private final MockMvc mvc;
     private final ArticleService articles;
     private final CategoryService categories;
@@ -59,6 +63,51 @@ class DashboardIT {
         this.categories = categories;
         this.jdbc = jdbc;
         this.json = json;
+    }
+
+    @Test
+    @DisplayName("按全选时的版本跨页删除草稿和发布稿，不会删除随后新增的匹配文章")
+    void deleteOriginalSelection() throws Exception {
+        ArticleVO draft = articles.createArticle(new ArticleCreateDTO("删除测试一", "", "内容"));
+        ArticleVO published = articles.publishArticle(draft.id(), draft.version());
+        ArticleVO other = articles.createArticle(new ArticleCreateDTO("删除测试二", "", "内容"));
+        mvc.perform(get("/admin")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"batch-delete\"")));
+        byte[] response = mvc.perform(get(SELECTION).param("q", "删除测试").param("pageSize", "1").param("page", "2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data", hasSize(2)))
+                .andExpect(jsonPath("$.data[*].version", containsInAnyOrder(1, 2)))
+                .andReturn().getResponse().getContentAsByteArray();
+        ArticleVO later = articles.createArticle(new ArticleCreateDTO("删除测试三", "", "内容"));
+        String body = "{\"articles\":" + json.readTree(response).get("data") + "}";
+        mvc.perform(delete(DELETE_BATCH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+
+        mvc.perform(get("/articles/{id}", published.id())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/articles/{id}/revisions", other.id())).andExpect(status().isNotFound());
+        assertThat(articles.getArticle(later.id()).title()).isEqualTo(later.title());
+    }
+
+    @Test
+    @DisplayName("批量删除要求管理员和防伪令牌，拒绝空选、非法标识、重复项和过期版本")
+    void protectBatchDeletion() throws Exception {
+        ArticleVO draft = articles.createArticle(new ArticleCreateDTO("保留的文章", "", "内容"));
+        String entry = "{\"id\":" + draft.id() + ",\"version\":1}";
+        String body = "{\"articles\":[" + entry + "]}";
+        mvc.perform(delete(DELETE_BATCH).with(anonymous()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(delete(DELETE_BATCH).with(user("writer").roles("AUTHOR")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mvc.perform(delete(DELETE_BATCH).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        for (String items : List.of("", "null", "{\"id\":0,\"version\":1}", "{\"id\":1,\"version\":1.5}",
+                "{\"id\":1}", entry + "," + entry)) {
+            mvc.perform(delete(DELETE_BATCH).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"articles\":[" + items + "]}")).andExpect(status().isBadRequest());
+        }
+        articles.publishArticle(draft.id(), draft.version());
+        mvc.perform(delete(DELETE_BATCH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        assertThat(articles.getPublishedArticle(draft.id()).title()).isEqualTo(draft.title());
     }
 
     @Test
@@ -83,7 +132,7 @@ class DashboardIT {
     }
 
     @Test
-    @DisplayName("同一更新时间按标识倒序分页，超出末页时回退，全选仅返回所有命中项的移动凭据")
+    @DisplayName("同一更新时间按标识倒序分页，超出末页时回退，全选仅返回命中项的标识、分类和版本")
     void pageAndSelectAllResults() throws Exception {
         List<Long> ids = new ArrayList<>();
         for (int i = 1; i <= 31; i++) {

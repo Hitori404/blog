@@ -1,6 +1,7 @@
 package com.example.blog.article.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.example.blog.article.dto.ArticleDeleteDTO;
 import com.example.blog.article.dto.ArticleMoveDTO;
 import com.example.blog.article.entity.Article;
 import com.example.blog.article.vo.ArticleRevisionSummaryVO;
@@ -33,7 +34,7 @@ public interface ArticleMapper extends BaseMapper<Article> {
     List<Article> pageDashboard(@Param("filter") DashboardFilter filter,
                                 @Param("offset") long offset, @Param("limit") int limit);
 
-    /** 全选时读取所有符合条件的文章标识和原分类。 */
+    /** 全选时读取所有符合条件的文章标识、原分类和版本。 */
     List<DashboardSelectionVO> listSelection(@Param("filter") DashboardFilter filter);
 
     /** 计算直接归属各分类的篇数及其中星标篇数，包含未分类。 */
@@ -41,4 +42,7 @@ public interface ArticleMapper extends BaseMapper<Article> {
 
     /** 将非空列表中归属仍匹配的文章移到目标分类，返回实际匹配的数量。 */
     int moveArticles(@Param("articles") List<ArticleMoveDTO.Source> articles, @Param("targetId") Long targetId);
+
+    /** 仅删除非空列表中标识和版本均匹配的文章，返回实际删除篇数。 */
+    int deleteArticles(@Param("articles") List<ArticleDeleteDTO.Target> articles);
 }

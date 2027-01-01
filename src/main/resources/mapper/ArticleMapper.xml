@@ -75,7 +75,7 @@
     </select>
 
     <select id="listSelection" resultType="com.example.blog.article.vo.DashboardSelectionVO">
-        SELECT a.id, a.category_id <include refid="dashboardSource"/>
+        SELECT a.id, a.category_id, a.version <include refid="dashboardSource"/>
         ORDER BY a.updated_at DESC, a.id DESC
     </select>
 
@@ -92,4 +92,18 @@
             (id = #{source.id} AND category_id IS NOT DISTINCT FROM #{source.categoryId,jdbcType=BIGINT})
         </foreach>
     </update>
+
+    <!-- 按标识升序锁定匹配的版本，交叠的删除请求保持同一加锁顺序。行数不足由外层事务回滚。 -->
+    <delete id="deleteArticles">
+        DELETE FROM article a
+        USING (
+            SELECT id, version FROM article
+            WHERE (id, version) IN
+            <foreach collection="articles" item="target" open="(" separator="," close=")">
+                (#{target.id}, #{target.version})
+            </foreach>
+            ORDER BY id FOR UPDATE
+        ) locked
+        WHERE a.id = locked.id AND a.version = locked.version
+    </delete>
 </mapper>

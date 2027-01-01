@@ -5,6 +5,7 @@ import com.example.blog.article.TitleSearchPattern;
 import com.example.blog.article.cache.ArticleCache;
 import com.example.blog.article.convert.ArticleConverter;
 import com.example.blog.article.dto.ArticleCreateDTO;
+import com.example.blog.article.dto.ArticleDeleteDTO;
 import com.example.blog.article.dto.ArticleMoveDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.entity.Article;
@@ -24,6 +25,7 @@ import com.example.blog.article.vo.ArticleVO;
 import com.example.blog.article.vo.PublishedArticleSummaryVO;
 import com.example.blog.article.vo.PublishedArticleVO;
 import com.example.blog.common.exception.BusinessException;
+import com.example.blog.common.exception.CommonErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -42,7 +44,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ArticleServiceImpl implements ArticleService {
     private static final int MAX_PAGE_SIZE = 100;
-    private static final int MOVE_BATCH_SIZE = 200;
+    private static final int WRITE_BATCH_SIZE = 200;
 
     private final ArticleMapper articleMapper;
     private final PublishedArticleMapper publishedMapper;
@@ -79,8 +81,8 @@ public class ArticleServiceImpl implements ArticleService {
                 throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
             }
         }
-        for (int start = 0; start < sources.size(); start += MOVE_BATCH_SIZE) {
-            List<ArticleMoveDTO.Source> batch = sources.subList(start, Math.min(start + MOVE_BATCH_SIZE, sources.size()));
+        for (int start = 0; start < sources.size(); start += WRITE_BATCH_SIZE) {
+            List<ArticleMoveDTO.Source> batch = sources.subList(start, Math.min(start + WRITE_BATCH_SIZE, sources.size()));
             if (articleMapper.moveArticles(batch, dto.targetId()) != batch.size()) {
                 throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
             }
@@ -153,6 +155,28 @@ public class ArticleServiceImpl implements ArticleService {
         articleCache.publicationChanged(id);
         articleCache.countsChanged();
         log.info("已删除文章，articleId={}", id);
+    }
+
+    /** {@inheritDoc} 分批控制 SQL 参数数量，所有批次共用一个事务和一次提交后的缓存失效。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteArticles(ArticleDeleteDTO dto) {
+        List<ArticleDeleteDTO.Target> targets = dto.articles().stream()
+                .sorted(Comparator.comparingLong(ArticleDeleteDTO.Target::id)).toList();
+        List<Long> ids = targets.stream().map(ArticleDeleteDTO.Target::id).toList();
+        if (ids.stream().distinct().count() != ids.size()) {
+            throw new BusinessException(CommonErrorCode.INVALID);
+        }
+        for (int start = 0; start < targets.size(); start += WRITE_BATCH_SIZE) {
+            int end = Math.min(start + WRITE_BATCH_SIZE, targets.size());
+            List<ArticleDeleteDTO.Target> batch = targets.subList(start, end);
+            if (articleMapper.deleteArticles(batch) != batch.size()) {
+                throw new BusinessException(ArticleErrorCode.DELETE_CONFLICT);
+            }
+        }
+        articleCache.publicationsChanged(ids);
+        articleCache.countsChanged();
+        log.info("已批量删除文章，数量={}", targets.size());
     }
 
     /** {@inheritDoc} */

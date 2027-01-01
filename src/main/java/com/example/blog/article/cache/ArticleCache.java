@@ -93,9 +93,14 @@ public class ArticleCache {
 
     /** 发布、撤回或删除后清除对应正文并使公开分页和总数同时失效。 */
     public void publicationChanged(long id) {
+        publicationsChanged(List.of(id));
+    }
+
+    /** 批量变更提交后只递增一次发布代次，清除所有受影响文章的渲染结果。 */
+    public void publicationsChanged(List<Long> ids) {
         afterCommit(() -> {
             publications.incrementAndGet();
-            rendered.invalidate(id);
+            rendered.invalidateAll(ids);
         });
     }
 

@@ -1,6 +1,7 @@
 package com.example.blog.article.service;
 
 import com.example.blog.article.dto.ArticleCreateDTO;
+import com.example.blog.article.dto.ArticleDeleteDTO;
 import com.example.blog.article.dto.ArticleMoveDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.vo.ArticleNeighborsVO;
@@ -41,6 +42,9 @@ public interface ArticleService {
 
     /** 按标识和版本永久删除草稿和对应快照。 */
     void deleteArticle(long id, long version);
+
+    /** 按非空、互不重复的标识和版本永久删除文章及关联记录，任一项冲突均抛出业务异常并回滚。 */
+    void deleteArticles(@NotNull @Valid ArticleDeleteDTO dto);
 
     /** 按标识读取后台草稿及其发布状态。 */
     ArticleVO getArticle(long id);

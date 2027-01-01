@@ -2,6 +2,7 @@ package com.example.blog.article.controller;
 
 import com.example.blog.article.Markdown;
 import com.example.blog.article.dto.ArticleCreateDTO;
+import com.example.blog.article.dto.ArticleDeleteDTO;
 import com.example.blog.article.dto.ArticleMoveDTO;
 import com.example.blog.article.dto.ArticleStarDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
@@ -52,7 +53,7 @@ public class AdminArticleController {
         return Result.success(articleService.getRevision(id, version));
     }
 
-    /** 全选时跨页读取所有命中项的标识和原分类，供批量移动进行冲突校验。 */
+    /** 全选时跨页读取命中项的标识、原分类和版本，供批量移动或删除时校验。 */
     @GetMapping("/articles/selection")
     public Result<List<DashboardSelectionVO>> selection(@Valid @ModelAttribute DashboardQueryDTO query) {
         return Result.success(dashboardService.listSelection(query));
@@ -101,6 +102,13 @@ public class AdminArticleController {
     @DeleteMapping("/articles/{id}")
     public Result<Void> delete(@PathVariable long id, @Valid @RequestBody ArticleVersionDTO request) {
         articleService.deleteArticle(id, request.version());
+        return Result.success(null);
+    }
+
+    /** 永久删除选中的文章，任一文章消失或版本过期时整批返回 409。 */
+    @DeleteMapping("/articles/batch")
+    public Result<Void> deleteBatch(@Valid @RequestBody ArticleDeleteDTO request) {
+        articleService.deleteArticles(request);
         return Result.success(null);
     }
 

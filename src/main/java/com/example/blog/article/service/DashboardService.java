@@ -14,7 +14,7 @@ public interface DashboardService {
     /** 按最近更新时间和文章标识倒序分页，超过末页时返回末页。 */
     DashboardPageVO pageArticles(@Valid @NotNull DashboardQueryDTO query);
 
-    /** 返回全部匹配文章及全选当时的分类，不读取标题和正文。 */
+    /** 返回全部匹配文章及全选当时的分类和版本，不读取标题和正文。 */
     List<DashboardSelectionVO> listSelection(@Valid @NotNull DashboardQueryDTO query);
 
     /** 统计全库的文章数量，父分类包含所有后代的文章。 */

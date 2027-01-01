@@ -1,0 +1,29 @@
+[Unit]
+Description=Bocchi verified GitHub artifact pull
+After=network-online.target postgresql@16-main.service caddy.service
+Wants=network-online.target
+ConditionPathExists=/etc/blog-deploy/enabled
+ConditionPathExists=/var/lib/blog-deploy/current.json
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/usr/local/lib/bocchi
+ExecStart=/usr/bin/python3 -E -s -B -u -m deploy.poll --apply
+LoadCredential=github-read:/etc/blog-deploy/github-read
+StateDirectory=blog-deploy
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=15min
+TimeoutStopSec=5min
+KillMode=mixed
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/ubuntu/blog
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

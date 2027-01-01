@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Bocchi main for successful builds
+
+[Timer]
+OnBootSec=1h
+OnUnitInactiveSec=1h
+AccuracySec=1s
+Unit=blog-deploy.service
+
+[Install]
+WantedBy=timers.target

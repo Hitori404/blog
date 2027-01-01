@@ -1,0 +1,65 @@
+name: Bocchi
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bocchi-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Verify deployment logic with local fixtures
+        run: python3 -B -m unittest discover -s deploy/tests -v
+      - name: Test JavaScript
+        run: node --test src/test/js/*.test.mjs
+      - name: Verify Java with isolated test databases
+        run: |
+          test "$(id -u)" -ne 0
+          ./mvnw -B -DreuseForks=false -DfailIfNoTests=true verify
+          test -s target/failsafe-reports/failsafe-summary.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          summary = ET.parse("target/failsafe-reports/failsafe-summary.xml")
+          if (int(summary.findtext("completed")) <= int(summary.findtext("skipped"))
+                  or int(summary.findtext("errors")) or int(summary.findtext("failures"))):
+              raise SystemExit("Integration tests missing or unsuccessful")
+          PY
+      - name: Package the verified JAR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'QXR0/blog'
+        run: |
+          test "$GITHUB_REPOSITORY_ID" = "1514885758"
+          test "$GITHUB_WORKFLOW_REF" = "QXR0/blog/.github/workflows/blog-ci.yml@refs/heads/main"
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B -m deploy.artifact
+      - name: Publish only for main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'QXR0/blog'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: blog-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            target/release/blog.jar
+            target/release/blog.jar.sha256
+            target/release/release.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

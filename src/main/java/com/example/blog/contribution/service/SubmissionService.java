@@ -1,12 +1,16 @@
 package com.example.blog.contribution.service;
 
 import com.example.blog.article.dto.ArticleUpdateDTO;
+import com.example.blog.contribution.dto.BatchDeleteSubmissionDTO;
+import com.example.blog.contribution.dto.BatchPublishDTO;
 import com.example.blog.contribution.dto.PublishDTO;
 import com.example.blog.contribution.dto.ReturnDTO;
 import com.example.blog.contribution.dto.SubmissionCreateDTO;
 import com.example.blog.contribution.dto.SubmissionSubmitDTO;
 import com.example.blog.contribution.vo.BylineVO;
 import com.example.blog.contribution.vo.SubmissionVO;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import java.util.List;
 import java.util.Map;
@@ -42,6 +46,12 @@ public interface SubmissionService {
 
     /** 审核通过时原子创建并发布正式文章，任何一步失败均保留待审状态。 */
     SubmissionVO publish(long id, PublishDTO dto);
+
+    /** 按请求顺序发布 1 至 30 份待审稿，版本、状态或分类失效时抛出业务异常并回滚整批。 */
+    void publishBatch(@NotNull @Valid BatchPublishDTO dto);
+
+    /** 永久删除 1 至 30 份指定版本的待审原稿，状态或版本冲突时抛出业务异常并回滚整批。 */
+    void deletePendingBatch(@NotNull @Valid BatchDeleteSubmissionDTO dto);
 
     /** 批量读取公开文章的投稿署名，无投稿关联的原有文章不变。 */
     Map<Long, BylineVO> bylines(List<Long> articleIds);

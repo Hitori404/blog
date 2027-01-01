@@ -189,7 +189,24 @@
         move.showModal();
     });
 
+    // 两种审核入口共用 admin.js 的完整分类路径与建议校验，过期建议回退到顶层 codex。
+    function reviewCategory({author, category}) {
+        if (author !== 'codex') return '';
+        const root = [...categories].find(([, item]) => !item.parent && item.name === 'codex')?.[0];
+        if (!root) return '';
+        return categories.get(category)?.parent === root ? category : root;
+    }
+
     const review = find('#review');
+    if (review) {
+        const selected = reviewCategory(review.dataset);
+        if (selected) {
+            categoryPicker.value = selected;
+            const note = find('#category-note');
+            note.textContent = (selected === review.dataset.category ? '投稿建议' : '默认分类') + ' · ' + categoryLabel(selected);
+            note.hidden = false;
+        }
+    }
     review?.addEventListener('submit', event => {
         event.preventDefault();
         const action = event.submitter?.value;
@@ -206,4 +223,97 @@
             location.replace(action === 'publish' ? '/articles/' + result.articleId : '/admin/reviews?returned');
         });
     });
+
+    const toolbar = find('#review-toolbar');
+    if (!toolbar) return;
+    const picks = [...document.querySelectorAll('.review-pick')];
+    const all = find('#review-all');
+    const clear = find('#review-clear');
+    const publish = find('#batch-publish');
+    const remove = find('#batch-delete');
+    const dialog = find('#review-batch');
+    const form = dialog.querySelector('form');
+    const error = dialog.querySelector('.error');
+    const confirmButton = dialog.querySelector('[type=submit]');
+    const list = find('#batch-items');
+
+    function updateSelection() {
+        const count = picks.filter(pick => pick.checked).length;
+        all.checked = count === picks.length;
+        all.indeterminate = count > 0 && !all.checked;
+        find('#review-count').textContent = '已选 ' + count + ' 篇';
+        clear.hidden = publish.disabled = remove.disabled = count === 0;
+    }
+
+    function selectPage(checked) {
+        picks.forEach(pick => pick.checked = checked);
+        updateSelection();
+    }
+
+    // JSON 数字必须能无损还原数据库标识和版本，避免舍入后误处理其他稿件。
+    function reviewNumber(raw) {
+        const number = Number(raw);
+        if (!Number.isSafeInteger(number) || number <= 0 || String(number) !== raw) {
+            throw new Error('无法核对稿件、版本或分类，请刷新后重试');
+        }
+        return number;
+    }
+
+    function batchItem({pick, picker}) {
+        const item = {id: reviewNumber(pick.dataset.id), version: reviewNumber(pick.dataset.version)};
+        if (picker) item.categoryId = picker.value === '' ? null : reviewNumber(picker.value);
+        return item;
+    }
+
+    function openBatch(publishing) {
+        const selected = picks.filter(pick => pick.checked);
+        if (!selected.length) return;
+        error.hidden = true;
+        find('#batch-title').textContent = (publishing ? '通过并发布 ' : '永久删除 ') + selected.length + ' 篇稿件？';
+        find('#batch-hint').textContent = publishing ? '请核对每篇文章的分类。确认后将立即向访客公开。'
+            : '这些稿件会从待审列表和作者的「我的投稿」中永久删除，原稿无法恢复。';
+        confirmButton.textContent = publishing ? '确认发布' : '确认永久删除';
+        confirmButton.value = publishing ? 'publish' : 'delete';
+        list.replaceChildren();
+        const rows = selected.map(pick => {
+            const title = pick.closest('article').querySelector('h2').textContent;
+            const row = document.createElement('li');
+            row.textContent = title + ' · @' + pick.dataset.author;
+            list.append(row);
+            if (!publishing) return {pick};
+            const picker = categoryPicker.cloneNode(true);
+            picker.removeAttribute('id');
+            picker.setAttribute('aria-label', '《' + title + '》发布到');
+            picker.value = reviewCategory(pick.dataset);
+            row.append(picker);
+            return {pick, picker};
+        });
+        form.onsubmit = event => {
+            event.preventDefault();
+            perform(form, async () => {
+                const items = rows.map(batchItem);
+                const path = '/api/admin/reviews/batch';
+                await write(publishing ? path + '/publish' : path, {items}, publishing ? 'POST' : 'DELETE');
+                dialog.close();
+                const page = Number(toolbar.dataset.page);
+                const next = items.length === picks.length ? Math.max(1, page - 1) : page;
+                location.replace('/admin/reviews?page=' + next + (publishing ? '&published' : '&deleted'));
+            }, error);
+        };
+        dialog.showModal();
+        list.scrollTop = 0;
+    }
+
+    dialog.oncancel = event => {
+        if (confirmButton.disabled) event.preventDefault();
+    };
+    dialog.onclick = event => {
+        if (event.target === dialog && !confirmButton.disabled) dialog.close();
+    };
+    all.onchange = () => selectPage(all.checked);
+    clear.onclick = () => selectPage(false);
+    picks.forEach(pick => pick.onchange = updateSelection);
+    publish.onclick = () => openBatch(true);
+    remove.onclick = () => openBatch(false);
+    updateSelection();
 })();

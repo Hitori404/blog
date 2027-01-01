@@ -1,0 +1,80 @@
+(blog_assets) {
+    # Only named static files, never pages or uploaded content.
+    # Only offer verified WebP copies for the three named blog images.
+    @blogNegotiatedImages {
+        method GET HEAD
+        path /images/bocchiwww.gif /images/night-city.png /images/night-city-mobile.png
+    }
+    header @blogNegotiatedImages +Vary Accept
+    @blogWebp {
+        method GET HEAD
+        path /images/bocchiwww.gif /images/night-city.png /images/night-city-mobile.png
+        header_regexp webp Accept (?i)(^|,)[[:blank:]]*image/webp[[:blank:]]*(,|$)
+        file {
+            root /srv/blog-webp
+            try_files {path}.webp
+        }
+    }
+    handle @blogWebp {
+        root * /srv/blog-webp
+        rewrite * {path}.webp
+        file_server
+    }
+    @blogPictures {
+        method GET HEAD
+        path /images/night-city.png /images/night-city-mobile.png /images/bocchiwww.gif /images/hitori.png /favicon.png
+    }
+    header @blogPictures {
+        Cache-Control "public, max-age=604800"
+        -Expires
+        -Pragma
+        defer
+        match {
+            status 200
+            header !Set-Cookie
+            header Content-Type image/png*
+            header Content-Type image/gif*
+            header Content-Type image/webp*
+        }
+    }
+    # Styles, scripts and SVG sprites change together on deployment.
+    @blogPublicAssets {
+        method GET HEAD
+        path /site.css /categories.css /code.css /reader.css /shelf.css /contribution.css /markdown-transfer.css /admin.css /theme.js /site.js /reading.js /reading-state.js /shelf.js /highlight.js /diagrams.js /admin.js /dashboard.js /editor.js /versions.js /recovery.js /review.js /contribution.js /vendor/github-dark.min.css /vendor/highlight.min.js /vendor/mermaid.min.js /icons.svg /bocchi.svg /bocchi-icon.svg
+    }
+    header @blogPublicAssets {
+        Cache-Control "public, max-age=600"
+        -Expires
+        -Pragma
+        defer
+        match {
+            status 200
+            header !Set-Cookie
+            header Content-Type text/css*
+            header Content-Type text/javascript*
+            header Content-Type application/javascript*
+            header Content-Type image/svg+xml*
+        }
+    }
+    encode @blogPublicAssets zstd gzip {
+        match {
+            status 200
+            header !Set-Cookie
+            header Content-Type text/css*
+            header Content-Type text/javascript*
+            header Content-Type application/javascript*
+            header Content-Type image/svg+xml*
+        }
+    }
+    @blogAdminRows {
+        method GET
+        path /admin/rows /admin/rows/local
+    }
+    encode @blogAdminRows zstd gzip {
+        match {
+            status 200
+            header !Set-Cookie
+            header Content-Type text/html*
+        }
+    }
+}

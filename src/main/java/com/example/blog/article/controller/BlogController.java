@@ -12,6 +12,7 @@ import com.example.blog.article.vo.PublishedArticleSummaryVO;
 import com.example.blog.article.vo.ReaderPageVO;
 import com.example.blog.common.exception.BusinessException;
 import com.example.blog.config.Administrator;
+import com.example.blog.config.PublicSite;
 import com.example.blog.contribution.service.SubmissionService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -41,6 +42,7 @@ class BlogController {
     private final Administrator administrator;
     private final ReaderService readerService;
     private final SubmissionService submissions;
+    private final PublicSite publicSite;
 
     @ModelAttribute
     void site(Model model, @Value("${blog.name}") String name,
@@ -54,12 +56,16 @@ class BlogController {
                 @RequestParam(required = false) String cursor, Model model) {
         model.addAttribute("query", q.strip());
         loadCards(articleService.pagePublishedArticles(q.strip(), page, 9, cursor), model);
+        if (q.isBlank()) {
+            canonicalPage(model, "/", page);
+        }
         return "index";
     }
 
     @GetMapping("/categories")
     String categories(Model model) {
         model.addAttribute("categories", publicCategoryService.listCategories());
+        model.addAttribute("canonicalUrl", publicSite.url("/categories"));
         return "categories";
     }
 
@@ -68,7 +74,13 @@ class BlogController {
         PublicCategoryPageVO result = publicCategoryService.pageArticles(id, page);
         model.addAttribute("category", result.category());
         loadCards(result.posts(), model);
+        canonicalPage(model, "/categories/" + id, result.posts().page());
         return "category";
+    }
+
+    /** 页码可稳定定位，游标则随发布快照变动，不写入规范网址。 */
+    private void canonicalPage(Model model, String path, int page) {
+        model.addAttribute("canonicalUrl", publicSite.url(page == 1 ? path : path + "?page=" + page));
     }
 
     private void loadCards(ArticlePageVO posts, Model model) {
@@ -82,17 +94,20 @@ class BlogController {
     String archive(@RequestParam(defaultValue = "1") int page, @RequestParam(required = false) String cursor,
                    Model model) {
         model.addAttribute("posts", articleService.pagePublishedArticles("", page, 50, cursor));
+        canonicalPage(model, "/archive", page);
         return "archive";
     }
 
     @GetMapping("/about")
-    String about() {
+    String about(Model model) {
+        model.addAttribute("canonicalUrl", publicSite.url("/about"));
         return "about";
     }
 
     @GetMapping("/articles/{id}")
     String detail(@PathVariable long id, Model model) {
         ReaderPageVO page = readerService.getPage(id);
+        model.addAttribute("canonicalUrl", publicSite.articleUrl(id));
         model.addAttribute("previousPost", page.neighbors().previous());
         model.addAttribute("nextPost", page.neighbors().next());
         model.addAttribute("post", page.post());

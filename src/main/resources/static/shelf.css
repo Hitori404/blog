@@ -103,7 +103,7 @@
 .tree-sub .tree-sub .tree-sub { margin-left: 4px; padding-left: 1px; }
 .tree-posts { margin: 2px 0 5px; }
 .tree-posts a { position: relative; min-height: 36px; font-size: 13px; padding-left: 12px; color: var(--muted); }
-.tree-posts a span:first-child { font: 12.5px/1.2 var(--mono); color: var(--low); }
+.tree-posts a span:first-child { flex: none; white-space: nowrap; font: 12.5px/1.2 var(--mono); color: var(--low); }
 .tree-posts [aria-current] { color: var(--accent); background: var(--active); font-weight: 600; }
 .tree-posts [aria-current] span:first-child { color: var(--accent); }
 .tree-posts [aria-current]::before {

@@ -27,7 +27,7 @@ public interface CategoryMapper extends BaseMapper<Category> {
     /** 统计有公开文章的可见分类，id 为空时返回整个公开目录。 */
     List<PublicCategoryVO> listVisible(@Param("id") Long id);
 
-    /** 读取所有公开分类及其直属文章的公开标题，不包含私有分支。 */
+    /** 读取公开分类和直属文章，分类内按发布时间升序排列，同时发布时按文章标识升序排列。 */
     List<ShelfRow> listShelf();
 
     /** 分页读取可见分类及其公开后代的发布摘要，不读取草稿内容。 */

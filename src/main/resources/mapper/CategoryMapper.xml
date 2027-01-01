@@ -41,7 +41,7 @@
         SELECT c.id, c.parent_id, c.name, p.article_id, p.title
         FROM visible_tree c
         LEFT JOIN (article a JOIN published_article p ON p.article_id = a.id) ON a.category_id = c.id
-        ORDER BY c.name, c.id, p.published_at DESC, p.article_id DESC
+        ORDER BY c.name, c.id, p.published_at ASC, p.article_id ASC
     </select>
 
     <!-- 先按直接分类统计公开快照数，再将每个分类的篇数分给各级祖先，避免为每篇文章逐层展开。 -->

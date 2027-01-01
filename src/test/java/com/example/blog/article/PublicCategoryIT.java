@@ -17,11 +17,14 @@ import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -48,6 +51,27 @@ class PublicCategoryIT {
         this.mvc = mvc;
         this.categories = categories;
         this.articles = articles;
+    }
+
+    @Test
+    @DisplayName("阅读页左栏按发布时间从早到晚编号，同时发布时标识小的在前，分类列表仍显示最新文章在前")
+    void numberShelfByPublicationTime(@Autowired JdbcTemplate jdbc) throws Exception {
+        long category = categories.createCategory(new CategoryCreateDTO("源码解析", null, true)).id();
+        ArticleVO latest = publish(category, "第三篇");
+        ArticleVO first = publish(category, "第一篇");
+        ArticleVO second = publish(category, "第二篇");
+        // 刻意让发布顺序与建稿顺序不同，并固定相同发布时间下的次序。
+        jdbc.update("UPDATE published_article SET published_at = TIMESTAMP '2020-01-01' WHERE article_id IN (?, ?)",
+                first.id(), second.id());
+
+        String html = mvc.perform(get("/articles/{id}", second.id())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String shelf = html.substring(html.indexOf("class=\"tree-posts\""), html.indexOf("</aside>"));
+        assertThat(shelf).containsSubsequence(">01</span>", ">第一篇</span>", "aria-current=\"page\"",
+                ">02</span>", ">第二篇</span>", ">03</span>", ">第三篇</span>");
+        String listing = mvc.perform(get("/categories/{id}", category)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(listing).containsSubsequence(latest.title(), second.title(), first.title());
     }
 
     @Test

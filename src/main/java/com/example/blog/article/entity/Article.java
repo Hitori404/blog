@@ -42,11 +42,18 @@ public class Article {
     /** 后台星标，局部更新时 null 表示保留原值。 */
     private Boolean starred;
 
-    /** 公开快照的发布时间，未发布时为 null。 */
+    /** 是否限制为管理员与原投稿作者可读，局部更新时 null 保持原值。 */
+    private Boolean privateArticle;
+
+    /** 当前分类或上级分类未公开，由查询计算，不能直接写入。 */
+    @TableField(exist = false)
+    private boolean categoryHidden;
+
+    /** 快照的发布时间，未发布时为 null。 */
     @TableField(exist = false)
     private LocalDateTime publishedAt;
 
-    /** 是否存在公开快照。 */
+    /** 是否存在发布快照，包括私密发布。 */
     @TableField(exist = false)
     private boolean published;
 

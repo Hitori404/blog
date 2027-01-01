@@ -83,11 +83,16 @@ class PublicCategoryIT {
         String detail = "/articles/" + article.id();
         String childPage = "/categories/" + child;
 
-        for (String path : List.of("/", detail, "/categories")) {
+        for (String path : List.of("/", "/categories")) {
             mvc.perform(get(path)).andExpect(status().isOk())
+                    .andExpect(content().string(not(containsString("Java 记录"))))
                     .andExpect(content().string(not(containsString("内部笔记"))))
                     .andExpect(content().string(not(containsString("&lt;开发&gt;"))));
         }
+        mvc.perform(get(detail)).andExpect(status().isNotFound());
+        mvc.perform(get(detail).with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Java 记录")))
+                .andExpect(content().string(not(containsString("内部笔记"))));
         mvc.perform(get(childPage)).andExpect(status().isNotFound());
         mvc.perform(put("/api/admin/categories/{id}", parent.id()).with(user("admin").roles("ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -114,7 +119,8 @@ class PublicCategoryIT {
         long parent = categories.createCategory(new CategoryCreateDTO("技术", null, true)).id();
         long child = categories.createCategory(new CategoryCreateDTO("缓存", parent, true)).id();
         long hidden = categories.createCategory(new CategoryCreateDTO("内部目录", null)).id();
-        ArticleVO draft = articles.createArticle(new ArticleCreateDTO("目标", "公开摘要", "[[来源]]", hidden));
+        publish(hidden, "内部文章");
+        ArticleVO draft = articles.createArticle(new ArticleCreateDTO("目标", "公开摘要", "[[来源]]", child));
         ArticleVO target = articles.publishArticle(draft.id(), draft.version());
         articles.updateArticle(target.id(), new ArticleUpdateDTO("未发布标题", "私密摘要", "修改", target.version()));
         articles.createArticle(new ArticleCreateDTO("仅为草稿", "", "[[来源]]", child));
@@ -141,6 +147,7 @@ class PublicCategoryIT {
                 .andExpect(content().string(not(containsString("私密摘要"))))
                 .andExpect(content().string(not(containsString("仅为草稿"))))
                 .andExpect(content().string(not(containsString("内部目录"))))
+                .andExpect(content().string(not(containsString("内部文章"))))
                 .andReturn().getResponse().getContentAsByteArray();
         mvc.perform(get(path).with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                 .andExpect(content().bytes(visitor));

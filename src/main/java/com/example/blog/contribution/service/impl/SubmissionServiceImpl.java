@@ -165,7 +165,7 @@ public class SubmissionServiceImpl implements SubmissionService {
     @Transactional(rollbackFor = Exception.class)
     public SubmissionVO publish(long id, PublishDTO dto) {
         Submission pending = lockReview(id, dto.version());
-        publishLocked(pending, dto.categoryId());
+        publishLocked(pending, dto.categoryId(), dto.privateArticle());
         return getOwn(pending.getUsername(), id);
     }
 
@@ -183,13 +183,13 @@ public class SubmissionServiceImpl implements SubmissionService {
         items.stream().map(BatchPublishDTO.Item::categoryId).filter(Objects::nonNull)
                 .distinct().sorted().forEachOrdered(articleCategories::lockCategory);
         for (BatchPublishDTO.Item item : items) {
-            publishLocked(locked.get(item.id()), item.categoryId());
+            publishLocked(locked.get(item.id()), item.categoryId(), item.privateArticle());
         }
     }
 
-    /** 仅在持有待审稿行锁且已核验版本后调用，正式文章、公开快照和原稿归属必须一起提交。 */
-    private void publishLocked(Submission pending, Long categoryId) {
-        ArticleVO draft = articles.createArticle(converter.toArticle(pending, categoryId));
+    /** 仅在持有待审稿行锁且已核验版本后调用，阅读范围、发布快照和原稿归属一起提交。 */
+    private void publishLocked(Submission pending, Long categoryId, Boolean privateArticle) {
+        ArticleVO draft = articles.createArticle(converter.toArticle(pending, categoryId, privateArticle));
         articles.publishArticle(draft.id(), draft.version());
         checkUpdated(submissions.update(advance(pending.getId(), pending.getVersion())
                 .set(Submission::getStatus, SubmissionStatus.PUBLISHED)

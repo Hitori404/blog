@@ -102,6 +102,12 @@ class AuthorCategoryIT {
         long article = submissions.publish(id, new PublishDTO(2L, other)).articleId();
         ArticleVO before = articles.getArticle(article);
         assertThat(before.categoryId()).isEqualTo(other);
+        assertThat(before.categoryHidden()).isTrue();
+        mvc.perform(get("/articles/" + article)).andExpect(status().isNotFound());
+        mvc.perform(get("/articles/" + article).with(user(authors.loadAuthor("codex"))))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("原文")));
+        call(get(DRAFTS + "/" + id), token, "").andExpect(jsonPath("$.data.visible").value(false))
+                .andExpect(jsonPath("$.data.privateArticle").value(true));
         String path = DRAFTS + "/" + id + "/category";
         String move = "{\"previousId\":" + other + ",\"targetId\":" + suggested + "}";
         call(put(path), token, move).andExpect(status().isOk());
@@ -115,7 +121,10 @@ class AuthorCategoryIT {
         call(delete(category + "?version=2"), token, "").andExpect(status().isOk());
         assertThat(articles.getArticle(article).categoryId()).isNull();
         assertThat(articles.getArticle(article).version()).isEqualTo(before.version());
-        assertThat(articles.getPublishedArticle(article).content()).isEqualTo("原文");
+        assertThat(articles.getArticle(article).privateArticle()).isTrue();
+        mvc.perform(get("/articles/" + article)).andExpect(status().isNotFound());
+        mvc.perform(get("/articles/" + article).with(user(authors.loadAuthor("codex"))))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("原文")));
         call(get(DRAFTS + "/" + second), token, "").andExpect(jsonPath("$.data.categoryId").doesNotExist());
     }
 

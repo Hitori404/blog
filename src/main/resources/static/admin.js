@@ -46,6 +46,22 @@ function categoryLabel(id) {
     return categoryPath(id).map(key => categories.get(key).name).join(' / ') || '未分类';
 }
 
+function categoryHidden(id) {
+    while (id) {
+        const category = categories.get(id);
+        if (!category?.visible) return true;
+        id = category.parent;
+    }
+    return false;
+}
+
+function privacyNotice(privateArticle, hidden, published) {
+    if (privateArticle) return '私密文章发布后仅管理员和原投稿作者可读。不会发布草稿中的修改。';
+    if (hidden) return '当前分类或上级分类未公开。取消文章私密后，仍受分类限制。';
+    return published ? '当前已发布版本将立即向所有访客公开，未发布的修改仍保留在草稿中。'
+        : '草稿仍不会公开。发布时将按所属分类的可见性展示。';
+}
+
 function fillPicker(picker, rootLabel, excludeId) {
     picker.replaceChildren(new Option(rootLabel, ''));
     const children = new Map();

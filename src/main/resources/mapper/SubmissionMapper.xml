@@ -14,14 +14,16 @@
             <when test="_parameter.containsKey('offset')">NULL AS summary, NULL AS content,</when>
             <otherwise>s.summary, s.content,</otherwise>
         </choose>
-        s.status, s.reason, s.version, s.updated_at, s.article_id, p.article_id IS NOT NULL AS visible,
+        s.status, s.reason, s.version, s.updated_at, s.article_id,
+        (p.article_id IS NOT NULL AND NOT article.restricted) AS visible,
+        (p.article_id IS NOT NULL AND article.restricted) AS private_article,
         CASE WHEN s.username = 'codex' THEN
             CASE WHEN s.article_id IS NOT NULL THEN article.category_id
                  WHEN parent.name = 'codex' AND parent.parent_id IS NULL THEN suggestion.id END
         END AS category_id
         FROM submission s JOIN blog_author a ON a.username = s.username
         LEFT JOIN published_article p ON p.article_id = s.article_id
-        LEFT JOIN article ON article.id = s.article_id
+        LEFT JOIN article_scope article ON article.id = s.article_id
         LEFT JOIN article_category suggestion ON suggestion.id = s.suggested_category_id
         LEFT JOIN article_category parent ON parent.id = suggestion.parent_id
     </sql>

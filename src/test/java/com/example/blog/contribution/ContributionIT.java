@@ -39,6 +39,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -150,6 +151,51 @@ class ContributionIT {
         mvc.perform(get(publicPath)).andExpect(status().isNotFound());
         admin(delete(article), version(3)).andExpect(status().isOk());
         bearer(get(url), token, "").andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("私密投稿仅管理员和登录中的原作者可读，其他作者、令牌和已失效会话均不能访问")
+    void restrictPrivatePublication() throws Exception {
+        String password = UUID.randomUUID().toString();
+        String token = createAuthor("owner", password);
+        createAuthor("outsider", password);
+        MockHttpSession owner = login("owner", password);
+        MockHttpSession other = login("outsider", password);
+        long id = data(bearer(post(DRAFTS), token, TEXT)).get("id").asLong();
+        bearer(post(DRAFTS + "/" + id + "/submit"), token, version(1)).andExpect(status().isOk());
+        JsonNode result = data(admin(post(REVIEWS + id + "/publish"), """
+                {"version":2,"privateArticle":true}
+                """).andExpect(status().isOk()));
+        String path = "/articles/" + result.get("articleId").asLong();
+        mvc.perform(get(path)).andExpect(status().isNotFound())
+                .andExpect(content().string(not(containsString("可见性与原子性"))));
+        mvc.perform(get(path).session(other)).andExpect(status().isNotFound());
+        bearer(get(path), token, "").andExpect(status().isNotFound());
+        mvc.perform(get("/author").session(owner)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("私密文章")))
+                .andExpect(content().string(containsString("href=\"" + path + "\"")));
+        bearer(get(DRAFTS + "/" + id), token, "").andExpect(jsonPath("$.data.visible").value(false))
+                .andExpect(jsonPath("$.data.privateArticle").value(true));
+        mvc.perform(get(path).session(owner)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(content().string(containsString("作者-owner")))
+                .andExpect(content().string(containsString("<strong>示例</strong>")))
+                .andExpect(content().string(not(containsString("rel=\"canonical\""))));
+        admin(get(path), "").andExpect(status().isOk()).andExpect(content().string(containsString("私密")));
+        mvc.perform(put("/api/admin" + path + "/privacy").session(owner).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"version\":2,\"privateArticle\":false}"))
+                .andExpect(status().isForbidden());
+        admin(put(AUTHORS + "/owner/enabled"), "{\"enabled\":false}").andExpect(status().isOk());
+        mvc.perform(get(path).session(owner)).andExpect(status().isNotFound());
+        admin(put(AUTHORS + "/owner/enabled"), "{\"enabled\":true}").andExpect(status().isOk());
+        mvc.perform(get(path).session(owner)).andExpect(status().isNotFound());
+        mvc.perform(get(path).session(login("owner", password))).andExpect(status().isOk());
+    }
+
+    private MockHttpSession login(String username, String password) throws Exception {
+        return (MockHttpSession) mvc.perform(post("/admin/login").with(csrf())
+                        .param("username", username).param("password", password))
+                .andExpect(redirectedUrl("/author")).andReturn().getRequest().getSession(false);
     }
 
     @Test

@@ -87,7 +87,7 @@ class ReviewBatchIT {
     @Test
     @DisplayName("按选择顺序逐篇应用分类并发布，重复批准和删除已发布原稿均返回冲突")
     void publishInOrder(@Autowired CategoryService categories) throws Exception {
-        long category = categories.createCategory(new CategoryCreateDTO("批量归档", null)).id();
+        long category = categories.createCategory(new CategoryCreateDTO("批量归档", null, true)).id();
         long last = pending("后发布");
         long first = pending("先发布");
         String body = batch(item(first, 2, category), item(last, 2, null));
@@ -103,6 +103,19 @@ class ReviewBatchIT {
         admin(post(PUBLISH), body).andExpect(status().isConflict());
         admin(delete(BATCH), batch(selection(first, 3))).andExpect(status().isConflict());
         assertThat(submissions.getOwn(AUTHOR, first).visible()).isTrue();
+    }
+
+    @Test
+    @DisplayName("批量审核逐篇选择私密或公开，未指定时沿用公开发布")
+    void publishWithDifferentVisibility() throws Exception {
+        long first = pending("私密投稿");
+        long second = pending("公开投稿");
+        String privateItem = """
+                {"id":%d,"version":2,"categoryId":null,"privateArticle":true}
+                """.formatted(first);
+        admin(post(PUBLISH), batch(privateItem, item(second, 2, null))).andExpect(status().isOk());
+        mvc.perform(get("/articles/" + submissions.getOwn(AUTHOR, first).articleId())).andExpect(status().isNotFound());
+        mvc.perform(get("/articles/" + submissions.getOwn(AUTHOR, second).articleId())).andExpect(status().isOk());
     }
 
     @Test

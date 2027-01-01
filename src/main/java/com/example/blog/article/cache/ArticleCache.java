@@ -48,7 +48,7 @@ public class ArticleCache {
 
     /** 正文未变但目标改名、更新摘要、重名或撤回时，也必须重新生成链接和预览。 */
     public String render(PublishedArticleVO post, List<ArticleLinkVO> mentions, Function<String, String> renderer) {
-        if (writing()) {
+        if (writing() || post.privateArticle()) {
             return renderer.apply(post.content());
         }
         return rendered.asMap().compute(post.id(), (id, hit) ->
@@ -102,6 +102,11 @@ public class ArticleCache {
             publications.incrementAndGet();
             rendered.invalidateAll(ids);
         });
+    }
+
+    /** 分类变更会改变整批文章的公开范围。详情每次先鉴权，渲染缓存还需匹配快照和引用。 */
+    public void visibilityChanged() {
+        afterCommit(publications::incrementAndGet);
     }
 
     /** 分类结构、归属、星标或文章数量变化后使统计失效。 */

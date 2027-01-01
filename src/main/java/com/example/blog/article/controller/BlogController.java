@@ -31,7 +31,7 @@ import java.io.IOException;
 import java.security.Principal;
 import java.util.List;
 
-/** 视图入口。前台只使用已发布快照和公开分类，管理视图由 Spring Security 鉴权。 */
+/** 视图入口。前台只使用授权的发布快照和公开分类，管理视图由 Spring Security 鉴权。 */
 @Controller
 @RequiredArgsConstructor
 class BlogController {
@@ -105,9 +105,14 @@ class BlogController {
     }
 
     @GetMapping("/articles/{id}")
-    String detail(@PathVariable long id, Model model) {
+    String detail(@PathVariable long id, Model model, HttpServletResponse response) {
         ReaderPageVO page = readerService.getPage(id);
-        model.addAttribute("canonicalUrl", publicSite.articleUrl(id));
+        if (page.post().privateArticle()) {
+            response.setHeader("Cache-Control", "private, no-store");
+            response.setHeader("X-Robots-Tag", "noindex, nofollow");
+        } else {
+            model.addAttribute("canonicalUrl", publicSite.articleUrl(id));
+        }
         model.addAttribute("previousPost", page.neighbors().previous());
         model.addAttribute("nextPost", page.neighbors().next());
         model.addAttribute("post", page.post());

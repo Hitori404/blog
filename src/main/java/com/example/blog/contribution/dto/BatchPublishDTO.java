@@ -1,5 +1,6 @@
 package com.example.blog.contribution.dto;
 
+import com.example.blog.article.dto.OrganizationBooleanDeserializer;
 import com.example.blog.article.dto.OrganizationLongDeserializer;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
@@ -21,11 +22,13 @@ public record BatchPublishDTO(
      * @param id 投稿标识
      * @param version 选中时的稿件版本
      * @param categoryId 管理员为此稿选择的分类，显式 null 表示未分类
+     * @param privateArticle 此稿是否私密发布，缺省时公开
      */
     public record Item(
             @JsonDeserialize(using = OrganizationLongDeserializer.class) @NotNull @Positive Long id,
             @JsonDeserialize(using = OrganizationLongDeserializer.class) @NotNull @Positive Long version,
             @JsonDeserialize(using = OrganizationLongDeserializer.class)
-            @JsonProperty(required = true) @Positive Long categoryId) {
+            @JsonProperty(required = true) @Positive Long categoryId,
+            @JsonDeserialize(using = OrganizationBooleanDeserializer.class) Boolean privateArticle) {
     }
 }

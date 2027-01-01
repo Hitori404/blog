@@ -53,8 +53,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         INSERT INTO published_article (article_id, title, summary, content, version, published_at)
         VALUES (57, '发布标题', '公开摘要', '已发布正文', 2, '2025-02-02 10:00:00');
         """)
-@Sql("/schema.sql")
-@Sql("/db/migration/V3__public_categories.sql")
+@Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS,
+        scripts = {"/schema.sql", "/db/migration/V3__public_categories.sql", "/db/migration/V7__article_privacy.sql"})
 class ArticleOrganizationIT {
     private final ArticleService articles;
     private final CategoryService categories;
@@ -73,18 +73,18 @@ class ArticleOrganizationIT {
         LocalDateTime created = LocalDateTime.of(2025, 2, 1, 10, 0);
         LocalDateTime published = created.plusDays(1);
         ArticleVO original = new ArticleVO(57, "旧库草稿", "私有摘要", "未公开正文", 3, created,
-                created.plusDays(2), published, true, true, null, false);
+                created.plusDays(2), published, true, true, null, false, false, false);
         PublishedArticleVO snapshot = new PublishedArticleVO(57, "发布标题", "公开摘要", "已发布正文", published);
         assertThat(articles.getArticle(57)).isEqualTo(original);
         assertThat(articles.getPublishedArticle(57)).isEqualTo(snapshot);
 
-        CategoryVO folder = categories.createCategory(new CategoryCreateDTO("存档", null));
+        CategoryVO folder = categories.createCategory(new CategoryCreateDTO("存档", null, true));
         articles.moveArticles(new ArticleMoveDTO(List.of(new ArticleMoveDTO.Source(57L, null)), folder.id()));
         articles.setStarred(57, true);
         new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(dataSource);
 
         assertThat(articles.getArticle(57)).isEqualTo(new ArticleVO(57, "旧库草稿", "私有摘要", "未公开正文", 3,
-                created, created.plusDays(2), published, true, true, folder.id(), true));
+                created, created.plusDays(2), published, true, true, folder.id(), true, false, false));
         assertThat(articles.getPublishedArticle(57)).isEqualTo(snapshot);
         assertThat(categories.listCategories()).contains(folder);
     }
@@ -92,7 +92,7 @@ class ArticleOrganizationIT {
     @Test
     @DisplayName("对已同步发布的文章移动、加星和取消时，版本、时间及发布状态保持不变")
     void organizePublishedArticleWithoutChangingDraft() {
-        CategoryVO folder = categories.createCategory(new CategoryCreateDTO("写作", null));
+        CategoryVO folder = categories.createCategory(new CategoryCreateDTO("写作", null, true));
         ArticleVO draft = articles.createArticle(new ArticleCreateDTO("文章", "", "内容"));
         ArticleVO published = articles.publishArticle(draft.id(), draft.version());
         PublishedArticleVO snapshot = articles.getPublishedArticle(draft.id());

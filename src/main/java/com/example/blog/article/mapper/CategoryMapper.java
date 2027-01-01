@@ -24,6 +24,9 @@ public interface CategoryMapper extends BaseMapper<Category> {
     /** 按标识顺序锁定现有节点，供更改父子关系前检查祖先链。 */
     List<Category> lockTree();
 
+    /** 移出或删除已锁定的隐藏分类前，让原分支内文章保留私密状态，返回实际修改的篇数。 */
+    int retainPrivacy(@Param("id") long id);
+
     /** 统计有公开文章的可见分类，id 为空时返回整个公开目录。 */
     List<PublicCategoryVO> listVisible(@Param("id") Long id);
 

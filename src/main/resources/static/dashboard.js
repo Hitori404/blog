@@ -205,7 +205,7 @@ document.querySelector('#edit-category').onclick = () => openCategoryForm(catego
 document.querySelector('#delete-category').onclick = () => {
     if (nodes.get(scope).querySelector('ul').children.length) return toast('请先移走或删除子分类');
     const current = categories.get(scope);
-    confirmAction('删除分类“' + current.name + '”？', '分类中的文章将移回未分类，草稿和公开版本都会保留。',
+    confirmAction('删除分类“' + current.name + '”？', '文章将移回未分类，原先受分类限制的文章会保留为私密。',
         '确认删除', () => api('categories/' + scope + '?version=' + current.version, undefined, 'DELETE'), '');
 };
 
@@ -416,8 +416,18 @@ documentsPanel.addEventListener('click', async event => {
         const remove = button.dataset.action === 'delete';
         const title = row.querySelector('.row-title').textContent;
         row.querySelector('details').open = false;
+        if (button.dataset.action === 'privacy') {
+            const privateArticle = row.dataset.private !== 'true';
+            const label = privateArticle ? '设为私密' : '取消私密';
+            const detail = privacyNotice(privateArticle, row.dataset.categoryHidden === 'true',
+                row.dataset.published === 'true');
+            return confirmAction('将《' + title + '》' + label + '？', detail, label, async () => {
+                await api('articles/' + item.id + '/privacy', {version: Number(row.dataset.version), privateArticle}, 'PUT');
+                selected.delete(item.id);
+            });
+        }
         confirmAction((remove ? '永久删除' : '撤回') + '《' + title + '》？',
-            remove ? '草稿、公开版本和全部历史版本都会删除，无法找回。' : '文章不再公开，草稿和历史版本仍会保留。',
+            remove ? '草稿、发布版本和全部历史版本都会删除，无法找回。' : '文章将停止发布，草稿和历史版本仍会保留。',
             remove ? '确认删除' : '确认撤回',
             async () => {
                 await api('articles/' + item.id + (remove ? '' : '/unpublish'),

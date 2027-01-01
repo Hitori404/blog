@@ -23,6 +23,7 @@ import org.springframework.validation.annotation.Validated;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** 通过父节点行锁和分类版本保护后台目录，同级重名由数据库唯一约束仲裁。 */
 @Slf4j
@@ -91,6 +92,13 @@ public class CategoryServiceImpl implements CategoryService {
             }
             ancestor = requireCategory(tree, ancestor).getParentId();
         }
+        boolean moving = !Objects.equals(current.getParentId(), dto.parentId());
+        if (moving) {
+            categoryMapper.retainPrivacy(id);
+        }
+        if (moving || (dto.visible() != null && dto.visible() != current.isVisible())) {
+            articleCache.visibilityChanged();
+        }
         return saveCategory(id, dto.version(), Wrappers.<Category>lambdaUpdate()
                 .set(Category::getName, dto.name()).set(Category::getParentId, dto.parentId())
                 .set(dto.visible() != null, Category::isVisible, dto.visible()));
@@ -119,13 +127,15 @@ public class CategoryServiceImpl implements CategoryService {
         if (categoryMapper.exists(Wrappers.<Category>lambdaQuery().eq(Category::getParentId, id))) {
             throw new BusinessException(ArticleErrorCode.CATEGORY_HAS_CHILDREN);
         }
-        // 数据库外键将此分类下的文章归属置空，正文版本、时间及发布快照均保持原值。
+        // 必须先保留原分类带来的限制，随后外键才可将归属置空。版本不符时随删除一起回滚。
+        categoryMapper.retainPrivacy(id);
         int affected = categoryMapper.delete(Wrappers.<Category>lambdaQuery()
                 .eq(Category::getId, id).eq(Category::getVersion, version));
         if (affected != 1) {
             throw new BusinessException(ArticleErrorCode.CATEGORY_CONFLICT);
         }
         articleCache.countsChanged();
+        articleCache.visibilityChanged();
         log.info("已删除文章分类，categoryId={}", id);
     }
 

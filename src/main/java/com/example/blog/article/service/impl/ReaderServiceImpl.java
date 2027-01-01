@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,12 +41,19 @@ public class ReaderServiceImpl implements ReaderService {
     public ReaderPageVO getPage(long id) {
         long epoch = cache.publicationEpoch();
         PublishedArticleVO post = articles.getPublishedArticle(id);
-        ArticleReferences links = cache.references(epoch, this::loadReferences);
+        ArticleReferences links = post.privateArticle()
+                ? privateReferences(post) : cache.references(epoch, this::loadReferences);
         List<ArticleLinkVO> mentions = links.mentions(id);
         String html = cache.render(post, mentions, text -> markdown.renderArticle(text, mentions));
         ReaderShelf shelf = new ReaderShelf(categories.listShelf(), id);
         return new ReaderPageVO(post, articles.getNeighbors(post), shelf.roots(), shelf.categoryPath(),
                 mentions, links.backlinks(id), html);
+    }
+
+    /** 私密正文仍可链接公开文章。仅在当前请求解析，避免在公开文章的反向引用中暴露私密来源。 */
+    private ArticleReferences privateReferences(PublishedArticleVO post) {
+        List<String> titles = markdown.referencedTitles(post.content());
+        return new ArticleReferences(Map.of(converter.toLinkVO(post), titles), publicTargets(titles));
     }
 
     /** 每个发布代次只解析候选正文。按标题批量匹配目标，不保留正文，也不逐篇访问数据库。 */
@@ -60,8 +68,10 @@ public class ReaderServiceImpl implements ReaderService {
                 titles.addAll(references);
             }
         });
-        List<ArticleLinkVO> targets = titles.isEmpty() ? List.of()
-                : publications.listUniqueTargets(titles.toArray(String[]::new));
-        return new ArticleReferences(sources, targets);
+        return new ArticleReferences(sources, publicTargets(titles));
+    }
+
+    private List<ArticleLinkVO> publicTargets(Collection<String> titles) {
+        return titles.isEmpty() ? List.of() : publications.listUniqueTargets(titles.toArray(String[]::new));
     }
 }

@@ -26,8 +26,12 @@ import com.example.blog.article.vo.PublishedArticleSummaryVO;
 import com.example.blog.article.vo.PublishedArticleVO;
 import com.example.blog.common.exception.BusinessException;
 import com.example.blog.common.exception.CommonErrorCode;
+import com.example.blog.contribution.service.AuthorService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,8 +40,9 @@ import org.springframework.validation.annotation.Validated;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
-/** 以草稿版本控制同一篇文章的并发修改，公开快照只在发布事务内更新。 */
+/** 以草稿版本控制同一篇文章的并发修改，快照正文只在发布事务内更新。 */
 @Slf4j
 @Service
 @Validated
@@ -51,6 +56,7 @@ public class ArticleServiceImpl implements ArticleService {
     private final ArticleConverter converter;
     private final CategoryService categoryService;
     private final ArticleCache articleCache;
+    private final AuthorService authors;
 
     /** {@inheritDoc} */
     @Override
@@ -88,6 +94,7 @@ public class ArticleServiceImpl implements ArticleService {
             }
         }
         articleCache.countsChanged();
+        articleCache.visibilityChanged();
         log.info("已移动文章，数量={}，categoryId={}", sources.size(), dto.targetId());
     }
 
@@ -108,6 +115,23 @@ public class ArticleServiceImpl implements ArticleService {
     @Transactional(rollbackFor = Exception.class)
     public ArticleVO updateArticle(long id, ArticleUpdateDTO dto) {
         advanceVersion(id, dto.version(), converter.toEntity(dto));
+        return converter.toVO(requireDraft(id));
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ArticleVO setPrivacy(long id, long version, boolean privateArticle) {
+        Article changes = new Article();
+        changes.setPrivateArticle(privateArticle);
+        // 先锁定并递增文章版本，阻止旧窗口修改阅读范围或继续发布。
+        advanceVersion(id, version, changes);
+        // 仅同步原本与草稿一致的快照版本。存在未发布编辑时保留差异，绝不复制草稿内容。
+        publishedMapper.update(Wrappers.<PublishedArticle>lambdaUpdate()
+                .eq(PublishedArticle::getArticleId, id).eq(PublishedArticle::getVersion, version)
+                .set(PublishedArticle::getVersion, version + 1));
+        articleCache.publicationChanged(id);
+        log.info("已更新文章阅读范围，articleId={}，privateArticle={}", id, privateArticle);
         return converter.toVO(requireDraft(id));
     }
 
@@ -214,7 +238,13 @@ public class ArticleServiceImpl implements ArticleService {
     /** {@inheritDoc} */
     @Override
     public PublishedArticleVO getPublishedArticle(long id) {
-        PublishedArticle snapshot = publishedMapper.selectById(id);
+        Authentication login = SecurityContextHolder.getContext().getAuthentication();
+        Set<String> roles = login == null || !login.isAuthenticated()
+                ? Set.of() : AuthorityUtils.authorityListToSet(login.getAuthorities());
+        // 文章页允许匿名浏览，不能只凭会话中的作者名授权。禁用再启用后旧会话仍须失效。
+        String author = roles.contains("ROLE_AUTHOR") && authors.isCurrent(login.getPrincipal())
+                ? login.getName() : null;
+        PublishedArticle snapshot = publishedMapper.getReadable(id, roles.contains("ROLE_ADMIN"), author);
         if (snapshot == null) {
             throw new BusinessException(ArticleErrorCode.ARTICLE_NOT_FOUND);
         }

@@ -160,7 +160,7 @@
         };
         remove.onclick = () => {
             const option = picker.selectedOptions[0];
-            if (!option.value || !confirm('删除「' + option.text + '」？文章会保留并回到未分类。')) return;
+        if (!option.value || !confirm('删除「' + option.text + '」？文章会回到未分类，原先受分类限制的文章仍为私密。')) return;
             perform(form, async () => {
                 await write(path + '/' + option.value + '?version=' + option.dataset.version, undefined, 'DELETE');
                 location.reload();
@@ -197,6 +197,15 @@
         return categories.get(category)?.parent === root ? category : root;
     }
 
+    function reviewVisibility(picker, privacy, hint) {
+        function update() {
+            if (categoryHidden(picker.value)) hint.textContent = '分类未公开，仅管理员和投稿作者可读。';
+            else hint.textContent = privacy.checked ? '仅管理员和投稿作者可读。' : '发布后所有访客可读。';
+        }
+        privacy.onchange = picker.onchange = update;
+        update();
+    }
+
     const review = find('#review');
     if (review) {
         const selected = reviewCategory(review.dataset);
@@ -206,6 +215,7 @@
             note.textContent = (selected === review.dataset.category ? '投稿建议' : '默认分类') + ' · ' + categoryLabel(selected);
             note.hidden = false;
         }
+        reviewVisibility(categoryPicker, review.elements.privateArticle, find('#review-visibility'));
     }
     review?.addEventListener('submit', event => {
         event.preventDefault();
@@ -213,7 +223,8 @@
         if (!['publish', 'return'].includes(action)) return;
         const data = {version: Number(review.dataset.version)};
         if (action === 'publish') {
-            if (!confirm('确认审核通过并立即向访客公开这篇文章？')) return;
+            data.privateArticle = review.elements.privateArticle.checked;
+            if (!confirm(find('#review-visibility').textContent + '确认通过并发布？')) return;
             data.categoryId = Number(find('#category').value) || null;
         } else {
             data.reason = review.elements.reason.value.trim();
@@ -259,9 +270,12 @@
         return number;
     }
 
-    function batchItem({pick, picker}) {
+    function batchItem({pick, picker, privacy}) {
         const item = {id: reviewNumber(pick.dataset.id), version: reviewNumber(pick.dataset.version)};
-        if (picker) item.categoryId = picker.value === '' ? null : reviewNumber(picker.value);
+        if (picker) {
+            item.categoryId = picker.value === '' ? null : reviewNumber(picker.value);
+            item.privateArticle = privacy.checked;
+        }
         return item;
     }
 
@@ -270,7 +284,7 @@
         if (!selected.length) return;
         error.hidden = true;
         find('#batch-title').textContent = (publishing ? '通过并发布 ' : '永久删除 ') + selected.length + ' 篇稿件？';
-        find('#batch-hint').textContent = publishing ? '请核对每篇文章的分类。确认后将立即向访客公开。'
+        find('#batch-hint').textContent = publishing ? '请核对每篇文章的分类和阅读范围，确认后立即发布。'
             : '这些稿件会从待审列表和作者的「我的投稿」中永久删除，原稿无法恢复。';
         confirmButton.textContent = publishing ? '确认发布' : '确认永久删除';
         confirmButton.value = publishing ? 'publish' : 'delete';
@@ -285,8 +299,18 @@
             picker.removeAttribute('id');
             picker.setAttribute('aria-label', '《' + title + '》发布到');
             picker.value = reviewCategory(pick.dataset);
-            row.append(picker);
-            return {pick, picker};
+            const label = document.createElement('label');
+            label.className = 'privacy-choice';
+            const privacy = document.createElement('input');
+            privacy.type = 'checkbox';
+            privacy.setAttribute('aria-label', '《' + title + '》设为私密');
+            label.append(privacy, '设为私密');
+            const hint = document.createElement('small');
+            hint.className = 'category-note';
+            hint.setAttribute('role', 'status');
+            row.append(picker, label, hint);
+            reviewVisibility(picker, privacy, hint);
+            return {pick, picker, privacy};
         });
         form.onsubmit = event => {
             event.preventDefault();

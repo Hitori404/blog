@@ -18,14 +18,14 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 /**
- * 管理草稿和公开快照。内容及发布操作校验并递增版本，后台分类和星标独立更新。
+ * 管理草稿和发布快照。内容、可见性及发布操作校验并递增版本，后台分类和星标独立更新。
  * 标识不存在或版本过期时抛出 {@link BusinessException}。
  */
 public interface ArticleService {
     /** 使用非空标题新建私有草稿并返回首个版本，正文允许留空。 */
     ArticleVO createArticle(@NotNull @Valid ArticleCreateDTO dto);
 
-    /** 同时移动一篇或多篇文章，原归属不符时整批回滚，不改变草稿版本及公开快照。 */
+    /** 同时移动一篇或多篇文章，离开隐藏分类时保留私密，原归属不符则整批回滚，不改正文版本及快照。 */
     void moveArticles(@NotNull @Valid ArticleMoveDTO dto);
 
     /** 设置指定文章的后台星标，不改变正文及修改时间。 */
@@ -34,7 +34,10 @@ public interface ArticleService {
     /** 按文章标识和提交版本替换草稿并返回新版，不影响公开快照。 */
     ArticleVO updateArticle(long id, @NotNull @Valid ArticleUpdateDTO dto);
 
-    /** 按标识和版本发布当前草稿并返回发布状态。空白正文抛出业务异常。 */
+    /** 按当前版本设置私密状态并返回新版，已发布时立即生效，不改变快照内容或发布时间。 */
+    ArticleVO setPrivacy(long id, long version, boolean privateArticle);
+
+    /** 按标识和版本发布当前草稿，沿用已设置的可见性。空白正文抛出业务异常。 */
     ArticleVO publishArticle(long id, long version);
 
     /** 按标识和版本移除公开快照，返回保留的草稿。未发布时抛出业务异常。 */
@@ -58,7 +61,7 @@ public interface ArticleService {
     /** 返回后台文章列表，最近操作的文章排在最前。 */
     List<ArticleSummaryVO> listArticles();
 
-    /** 按标识读取访客可见的快照。未发布与不存在均抛出文章不存在异常。 */
+    /** 按当前登录身份读取快照。私密文章仅管理员与原投稿作者可读，无权、未发布和不存在均抛出文章不存在异常。 */
     PublishedArticleVO getPublishedArticle(long id);
 
     /** 以公开快照的时间和标识为边界，返回首页顺序中相邻的两篇文章，边界项可为空。 */

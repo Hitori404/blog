@@ -3,7 +3,8 @@ import {prepareCodeBlocks} from './highlight.js';
 import {setupShelf} from './shelf.js';
 
 const reader = document.querySelector('.reader');
-const post = reader && {
+// 阅读记录和收藏由同一浏览器的所有账号共享，私密页只在当前页面计算进度。
+const post = reader && reader.dataset.private !== 'true' && {
     id: reader.dataset.articleId,
     title: reader.querySelector('.article-title').textContent,
     publishedAt: reader.querySelector('time').dateTime
@@ -157,6 +158,17 @@ function setupReading() {
         bar.value = fraction * 100;
         markSection(fraction === 1);
     };
+    window.addEventListener('scroll', update, {passive: true});
+    window.addEventListener('resize', update);
+    new ResizeObserver(update).observe(reader);
+    // 首屏图表和图片完成布局后再判断短文，避免把加载中的长文记为已读完。
+    const loaded = new Promise(resolve => window.addEventListener('load', resolve, {once: true}));
+    Promise.all([loaded, diagramsReady]).then(() => {
+        update();
+        if (post && end() <= 0) withLog(store => store.savePosition(post, 1));
+    });
+    update();
+    if (!post) return;
     withLog(store => {
         const data = store.visit(post);
         syncBookmark(data);
@@ -182,7 +194,6 @@ function setupReading() {
         withLog(store => store.savePosition(post, progress()));
     };
     window.addEventListener('scroll', () => {
-        update();
         clearTimeout(pending);
         pending = setTimeout(flush, 300);
     }, {passive: true});
@@ -190,20 +201,11 @@ function setupReading() {
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) flush();
     });
-    window.addEventListener('resize', update);
-    new ResizeObserver(update).observe(reader);
-    // 首屏图表和图片完成布局后再判断短文，避免把加载中的长文记为已读完。
-    const loaded = new Promise(resolve => window.addEventListener('load', resolve, {once: true}));
-    Promise.all([loaded, diagramsReady]).then(() => {
-        update();
-        if (end() <= 0) withLog(store => store.savePosition(post, 1));
-    });
     window.addEventListener('storage', () => withLog(store => {
         const data = store.read();
         syncBookmark(data);
         if (!data.recent.some(item => item.id === post.id)) resume.hidden = true;
     }));
-    update();
 }
 
-if (post) setupReading();
+if (reader) setupReading();

@@ -16,6 +16,7 @@ import com.example.blog.article.vo.ShelfCategoryVO;
 import com.example.blog.support.PostgresTestDatabase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -45,6 +46,7 @@ class ReaderServiceIT {
 
     @Test
     @Transactional
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("按标识生成多级路径和分支篇数，隐藏空目录、私有祖先及未发布标题")
     void showOnlyPublicBranches() {
         CategoryVO root = categories.createCategory(new CategoryCreateDTO("技术 / 日记", null, true));
@@ -68,6 +70,7 @@ class ReaderServiceIT {
 
         categories.updateCategory(child.id(), new CategoryUpdateDTO("私有目录", root.id(), child.version(), false));
         ReaderPageVO hidden = reader.getPage(post.id());
+        assertThat(hidden.post().privateArticle()).isTrue();
         assertThat(hidden.categoryPath()).isEmpty();
         assertThat(hidden.shelf().getFirst().children()).isEmpty();
         assertThat(hidden.shelf().getFirst().total()).isOne();

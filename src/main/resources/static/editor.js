@@ -12,6 +12,8 @@ const publish = select('#publish');
 const preview = select('#preview');
 const panes = select('.panes');
 const live = select('#live');
+const privacy = select('#private-article');
+const privacyHint = select('#privacy-hint');
 const addCategory = select('#add-category');
 const aiButtons = [...document.querySelectorAll('[data-ai]')];
 const selectionButton = select('[data-ai=selection]');
@@ -52,12 +54,53 @@ else if (categories.has(requestedCategory)) categoryPicker.value = requestedCate
 
 function lockSaving(locked) {
     saving = locked;
-    save.disabled = publish.disabled = categoryPicker.disabled = addCategory.disabled = locked;
+    save.disabled = publish.disabled = privacy.disabled = categoryPicker.disabled = addCategory.disabled = locked;
 }
+
+function displayPrivacy(isPrivate, hidden) {
+    privacy.checked = isPrivate;
+    sheet.dataset.categoryHidden = String(hidden);
+    if (hidden) privacyHint.textContent = '分类未公开，仅管理员和原投稿作者可读。移出后仍为私密。';
+    else if (isPrivate) privacyHint.textContent = '仅管理员和原投稿作者可读。';
+    else privacyHint.textContent = live.hidden ? '发布后所有访客可读。' : '已向所有访客公开。';
+    const label = isPrivate || hidden ? '私密发布' : '发布';
+    publish.querySelector('span').textContent = live.hidden ? label : '更新发布';
+}
+displayPrivacy(privacy.defaultChecked, categoryHidden(categoryPicker.value));
+privacy.onchange = async () => {
+    const privateArticle = privacy.checked;
+    const hidden = sheet.dataset.categoryHidden === 'true';
+    if (!id) {
+        displayPrivacy(privateArticle, hidden);
+        changed();
+        return;
+    }
+    if (!live.hidden && !confirm(privacyNotice(privateArticle, hidden, true) + '确认更改？')) {
+        privacy.checked = !privateArticle;
+        return;
+    }
+    lockSaving(true);
+    try {
+        const result = await api('articles/' + id + '/privacy', {version, privateArticle}, 'PUT');
+        // 可见性与正文独立保存，不能用服务器草稿覆盖本页尚未保存的编辑。
+        version = result.version;
+        sheet.dataset.version = version;
+        displayPrivacy(result.privateArticle, result.categoryHidden);
+        backup();
+        toast('文章阅读范围已更新');
+    } catch (error) {
+        privacy.checked = !privateArticle;
+        toast(error.message);
+    } finally {
+        lockSaving(false);
+    }
+};
 
 async function chooseCategory(category) {
     categoryPicker.value = category;
+    const retain = sheet.dataset.categoryHidden === 'true' && (!id || category !== (sheet.dataset.category || ''));
     if (!id) {
+        displayPrivacy(privacy.checked || retain, categoryHidden(category));
         changed();
         return;
     }
@@ -65,7 +108,8 @@ async function chooseCategory(category) {
     try {
         await moveArticles([sheet.dataset], category);
         sheet.dataset.category = category;
-        toast('文章分类已更新');
+        displayPrivacy(privacy.checked || retain, categoryHidden(category));
+        toast(retain ? '文章已移动，并保留为私密' : '文章分类已更新');
     } catch (error) {
         displayCategory(sheet.dataset.category || '');
         toast(error.message);
@@ -89,7 +133,8 @@ function readDraft() {
 }
 
 function backup() {
-    if (dirty) recovery.save({...readDraft(), id, version, category: categoryPicker.value, autoPaused});
+    if (dirty) recovery.save({...readDraft(), id, version, category: categoryPicker.value,
+        privateArticle: privacy.checked, categoryHidden: sheet.dataset.categoryHidden === 'true', autoPaused});
 }
 
 // 停笔三秒后保存。持续输入时每三十秒保存一次，输入法选词和未完成的写入优先。
@@ -123,7 +168,12 @@ refreshCount();
 window.addEventListener('pagehide', backup);
 function restoreDraft(item, stale) {
     for (const field of fields) field.value = item[field.id];
-    if (!id) categoryPicker.value = categories.has(item.category) ? item.category : '';
+    if (!id) {
+        categoryPicker.value = categories.has(item.category) ? item.category : '';
+        const hidden = categoryHidden(categoryPicker.value);
+        const retain = item.categoryHidden === true && !hidden;
+        displayPrivacy(item.privateArticle === true || retain, hidden);
+    }
     autoPaused = stale;
     changed();
 }
@@ -166,18 +216,18 @@ function showSaved(article, submitted) {
     }
     live.href = '/articles/' + id;
     live.hidden = !article.published;
-    publish.querySelector('span').textContent = article.published ? '更新发布' : '发布';
+    displayPrivacy(article.privateArticle, article.categoryHidden);
     if (dirty) state.textContent = '尚未保存';
     else state.textContent = article.modified ? '有未发布修改' : (article.published ? '已发布' : '草稿已保存');
 }
 
-async function persist(makePublic, automatic = false) {
+async function persist(publishing, automatic = false) {
     if (saving) return;
     if (!titleField.value.trim()) {
         titleField.focus();
         return toast('请先填写文章标题');
     }
-    if (makePublic && !content.value.trim()) return toast('发布前请填写正文');
+    if (publishing && !content.value.trim()) return toast('发布前请填写正文');
     clearTimeout(autoTimer);
     firstEdit = 0;
     const submitted = edits;
@@ -188,12 +238,16 @@ async function persist(makePublic, automatic = false) {
         if (dirty || !id) {
             const body = readDraft();
             if (id) body.version = version;
-            else body.categoryId = Number(categoryPicker.value) || null;
+            else {
+                body.categoryId = Number(categoryPicker.value) || null;
+                body.privateArticle = privacy.checked;
+            }
             showSaved(await api(id ? 'articles/' + id : 'articles', body, id ? 'PUT' : 'POST'), submitted);
         }
-        if (makePublic) showSaved(await api('articles/' + id + '/publish', {version}), submitted);
+        if (publishing) showSaved(await api('articles/' + id + '/publish', {version}), submitted);
         if (automatic && !dirty) state.textContent = '草稿已自动保存';
-        if (!automatic) toast(makePublic ? '已发布，可查看公开文章' : '已保存草稿');
+        if (publishing) toast(privacy.checked || sheet.dataset.categoryHidden === 'true' ? '已私密发布' : '已公开发布');
+        else if (!automatic) toast('已保存草稿');
     } catch (error) {
         clearTimeout(autoTimer);
         autoPaused = true;

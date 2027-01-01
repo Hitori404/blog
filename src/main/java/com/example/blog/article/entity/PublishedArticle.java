@@ -1,6 +1,7 @@
 package com.example.blog.article.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
@@ -31,4 +32,8 @@ public class PublishedArticle {
 
     /** 此次发布的服务端本地时间。 */
     private LocalDateTime publishedAt;
+
+    /** 只在授权详情查询时从文章表获取，不随快照重复存储。 */
+    @TableField(exist = false)
+    private boolean privateArticle;
 }

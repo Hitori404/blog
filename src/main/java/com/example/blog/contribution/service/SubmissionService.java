@@ -53,6 +53,6 @@ public interface SubmissionService {
     /** 永久删除 1 至 30 份指定版本的待审原稿，状态或版本冲突时抛出业务异常并回滚整批。 */
     void deletePendingBatch(@NotNull @Valid BatchDeleteSubmissionDTO dto);
 
-    /** 批量读取公开文章的投稿署名，无投稿关联的原有文章不变。 */
+    /** 按调用方已核验阅读权限的文章标识批量读取投稿署名，无投稿关联的原有文章不变。 */
     Map<Long, BylineVO> bylines(List<Long> articleIds);
 }

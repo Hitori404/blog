@@ -1,20 +1,31 @@
 <!doctype html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<html lang="zh-CN" class="public-blog" data-theme="dark" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{layout :: head('', null)}"></head>
 <body>
 <header th:replace="~{layout :: siteNav('home')}"></header>
 <main class="wrap">
-  <section class="hero" th:if="${query.isEmpty() && posts.page == 1}">
-    <div class="hero-copy">
-      <h1><th:block th:replace="~{layout :: siteNameMark}"></th:block></h1>
-      <p th:text="${description}"></p>
-      <a th:if="${!posts.items.isEmpty()}" id="random" class="btn" th:href="@{/articles/{id}(id=${posts.items[0].id})}">
-        <i data-icon="shuffle"></i>随便读读
-      </a>
-    </div>
-    <div class="record">
-      <img src="/images/hitori.png" alt="《孤独摇滚！》后藤一里" width="400" height="400">
-    </div>
+  <section class="hero" aria-label="GitHub 主页和精选仓库" th:if="${query.isEmpty() && posts.page == 1}"
+           th:with="profileUrl=|https://github.com/${githubLogin}|">
+    <h1 class="visually-hidden" th:text="${siteName}"></h1>
+    <p class="visually-hidden" th:text="${description}"></p>
+    <a class="github-profile" th:href="${profileUrl}" target="_blank" rel="noopener noreferrer">
+      <i data-icon="github"></i><span th:text="|github.com/${githubLogin}|"></span><i data-icon="external"></i>
+    </a>
+    <p class="repo-command" aria-hidden="true"><span>❯</span> gh repo list <em th:text="${githubLogin}"></em> <span>-L 3</span></p>
+    <ul class="repo-list">
+      <li><a th:href="|${profileUrl}/blog|" target="_blank" rel="noopener noreferrer">
+        <i data-icon="repo"></i>blog<small>Java</small>
+      </a></li>
+      <li><a th:href="|${profileUrl}/LiteScheduler|" target="_blank" rel="noopener noreferrer">
+        <i data-icon="repo"></i>LiteScheduler<small>Java</small>
+      </a></li>
+      <li><a th:href="|${profileUrl}/mini-agent-harness|" target="_blank" rel="noopener noreferrer">
+        <i data-icon="repo"></i>mini-agent-harness<small>Java</small>
+      </a></li>
+    </ul>
+    <a th:if="${!posts.items.isEmpty()}" id="random" th:href="@{/articles/{id}(id=${posts.items[0].id})}">
+      <span aria-hidden="true">❯</span>随便读读
+    </a>
   </section>
   <div class="section-head">
     <h2 th:if="${query.isEmpty()}"><i data-icon="book"></i>最新文章</h2>

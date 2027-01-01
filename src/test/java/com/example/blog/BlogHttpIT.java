@@ -184,16 +184,63 @@ class BlogHttpIT {
     }
 
     @Test
-    @DisplayName("首页、关于和登录页使用后藤一里原图，首页和搜索结果不展示文章封面")
-    void renderCharacterWithoutPostCovers() throws Exception {
-        publish(createDraft());
-        for (String path : List.of("/", "/about", "/admin/login")) {
+    @DisplayName("公开页面固定夜间模式，首页展示 GitHub 仓库，搜索和后续分页不重复横幅")
+    void renderNightHomepage() throws Exception {
+        mvc.perform(get("/")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("href=\"https://github.com/Hitori404\"")))
+                .andExpect(content().string(not(containsString("id=\"random\""))));
+        ArticleVO article = publish(createDraft());
+        for (String path : List.of("/", "/search?q=java", "/about", "/archive", "/categories",
+                "/articles/" + article.id())) {
             mvc.perform(get(path)).andExpect(status().isOk())
-                    .andExpect(content().string(not(containsString("<footer"))))
-                    .andExpect(content().string(containsString("/images/hitori.png")));
+                    .andExpect(content().string(containsString("data-theme=\"dark\"")))
+                    .andExpect(content().string(not(containsString("id=\"theme\""))))
+                    .andExpect(content().string(not(containsString("/theme.js"))));
         }
+        String home = mvc.perform(get("/")).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("<footer"))))
+                .andExpect(content().string(not(containsString("/images/hitori.png"))))
+                .andExpect(content().string(not(containsString("/images/bocchiwww.gif"))))
+                .andExpect(content().string(containsString("id=\"random\"")))
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        for (String repo : List.of("blog", "LiteScheduler", "mini-agent-harness")) {
+            assertThat(home).contains("href=\"https://github.com/Hitori404/" + repo + "\"");
+        }
+        assertThat(home).contains(">github.com/Hitori404<", "<em>Hitori404</em>");
+        mvc.perform(get("/search?q=java")).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("github.com/Hitori404"))));
+        for (String image : List.of("/images/night-city.png", "/images/night-city-mobile.png")) {
+            mvc.perform(get(image)).andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.IMAGE_PNG));
+        }
+    }
+
+    @Test
+    @DisplayName("关于页的个人介绍仅显示像素动图和名字，登录页仍使用原头像")
+    void renderPixelAnimationOnAboutPage() throws Exception {
+        String about = mvc.perform(get("/about")).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("<footer"))))
+                .andExpect(content().string(containsString("src=\"/images/bocchiwww.gif\"")))
+                .andExpect(content().string(not(containsString("/images/hitori.png"))))
+                .andExpect(content().string(not(containsString("bocchi.rocks/special/icon_present/"))))
+                .andExpect(content().string(containsString("href=\"/archive\"")))
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        String main = about.substring(about.indexOf("<main"), about.indexOf("</main>"));
+        assertThat(main).contains("<h1>Hitori404</h1>").doesNotContain("<p>", "<p ");
+        mvc.perform(get("/images/bocchiwww.gif")).andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.IMAGE_GIF));
+        mvc.perform(get("/admin/login")).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("<footer"))))
+                .andExpect(content().string(containsString("/images/hitori.png")))
+                .andExpect(content().string(not(containsString("/images/bocchiwww.gif"))));
         mvc.perform(get("/images/hitori.png")).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.IMAGE_PNG));
+    }
+
+    @Test
+    @DisplayName("首页和搜索结果不展示文章封面")
+    void omitPostCovers() throws Exception {
+        publish(createDraft());
         for (String path : List.of("/", "/search?q=java")) {
             String html = mvc.perform(get(path)).andExpect(status().isOk())
                     .andExpect(content().string(containsString(TITLE)))
@@ -222,6 +269,8 @@ class BlogHttpIT {
         mvc.perform(get("/").param("q", "paging").param("page", "2")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Paging 0")))
                 .andExpect(content().string(not(containsString("Paging 9"))));
+        mvc.perform(get("/").param("page", "2")).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("github.com/Hitori404"))));
     }
 
     @Test

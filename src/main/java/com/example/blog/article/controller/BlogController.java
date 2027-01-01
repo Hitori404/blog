@@ -46,8 +46,10 @@ class BlogController {
 
     @ModelAttribute
     void site(Model model, @Value("${blog.name}") String name,
+              @Value("${blog.github-login}") String githubLogin,
               @Value("${blog.description}") String description) {
         model.addAttribute("siteName", name);
+        model.addAttribute("githubLogin", githubLogin);
         model.addAttribute("description", description);
     }
 

@@ -124,6 +124,15 @@ class DeploymentTests(unittest.TestCase):
         self.github.head.assert_not_called()
         self.unchanged()
 
+    def test_service_keeps_default_identity_and_no_new_privileges(self):
+        # 两条 ConditionPathExists 允许重复。显式 User=root 与 NoNewPrivileges
+        # 在部署机上会使 runuser 无法切换到 postgres 执行只读检查。
+        unit = configparser.ConfigParser(strict=False)
+        unit.read(Path(__file__).resolve().parents[1] / "systemd/blog-deploy.service")
+        service = unit["Service"]
+        self.assertNotIn("User", service)
+        self.assertTrue(service.getboolean("NoNewPrivileges"))
+
     def test_timer_polls_hourly_without_jitter(self):
         unit = configparser.ConfigParser()
         unit.optionxform = str

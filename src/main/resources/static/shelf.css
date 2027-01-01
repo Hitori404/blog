@@ -1,39 +1,17 @@
-/* 阅读页沿用站点主题开关，色板和分栏宽度仅在本页生效。 */
+/* 阅读页沿用前台夜间主题，只补充正文和分栏需要的颜色。 */
 .shelf-page {
-    --bg: #f8f6f9;
-    --inset: #f7f6fa;
-    --text: #27283c;
-    --muted: #545e77;
-    --low: #626e87;
-    --body: #303a50;
-    --line: #dfe3ed;
-    --edge: #e7e8ef;
-    --accent: #bc326c;
-    --solid: #d43d7a;
-    --wash: #ffedf6;
-    --row: #f1f3fb;
-    --active: #ffebf4;
-    --shade: 0 6px 22px #26204408;
+    --inset: #151b34;
+    --low: var(--faint);
+    --body: #dce2f6;
+    --edge: #2c3452;
+    --solid: var(--accent);
+    --row: #282f50;
+    --active: #393056;
+    --shade: 0 6px 26px #040b1710;
     --mono: "Cascadia Code", Consolas, "Courier New", monospace;
     --page: min(1560px, 95%);
     font-family: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     overflow-wrap: anywhere;
-}
-[data-theme=dark] .shelf-page {
-    --inset: #162339;
-    --bg: #111b2c;
-    --text: #eaf1fc;
-    --muted: #a8bad1;
-    --low: #91a5c0;
-    --body: #d9e4f3;
-    --line: #31425b;
-    --edge: #293a54;
-    --accent: #ffa1ca;
-    --solid: #f87fb2;
-    --wash: #373047;
-    --row: #253854;
-    --active: #3c304c;
-    --shade: 0 6px 26px #040b1710;
 }
 .shelf-page .site-header { border-color: var(--edge); }
 .shelf-page .nav { width: var(--page); min-height: 75px; gap: clamp(40px, 5vw, 92px); }

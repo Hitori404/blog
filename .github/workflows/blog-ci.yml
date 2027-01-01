@@ -44,15 +44,15 @@ jobs:
               raise SystemExit("Integration tests missing or unsuccessful")
           PY
       - name: Package the verified JAR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'QXR0/blog'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Hitori404/blog'
         run: |
           test "$GITHUB_REPOSITORY_ID" = "1514885758"
-          test "$GITHUB_WORKFLOW_REF" = "QXR0/blog/.github/workflows/blog-ci.yml@refs/heads/main"
+          test "$GITHUB_WORKFLOW_REF" = "Hitori404/blog/.github/workflows/blog-ci.yml@refs/heads/main"
           test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -B -m deploy.artifact
       - name: Publish only for main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'QXR0/blog'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Hitori404/blog'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: blog-${{ github.sha }}-${{ github.run_attempt }}

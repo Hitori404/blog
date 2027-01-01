@@ -10,7 +10,7 @@ import tempfile
 from zipfile import ZipFile
 import zlib
 
-REPO = "QXR0/blog"
+REPO = "Hitori404/blog"
 REPO_ID = 1514885758
 WORKFLOW = ".github/workflows/blog-ci.yml"
 MAX_ARCHIVE = 96 * 1024 * 1024

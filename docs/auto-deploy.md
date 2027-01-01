@@ -5,7 +5,7 @@
 ## 边界与信任关系
 
 - [工作流](../.github/workflows/blog-ci.yml) 在 GitHub 托管的 Ubuntu 上使用 JDK 21、Node.js 24，执行部署程序测试、`./mvnw -B -DreuseForks=false verify` 和前端测试。各 Java 测试类独立运行，集成测试在临时 PostgreSQL 16 或 H2 上运行。禁止向 CI 提供生产数据库连接、管理员凭据或服务器 SSH 密钥。
-- 发往 `main` 的 PR 只运行验证。`QXR0/blog` 的 `main` 收到 `push` 后，验证成功才上传 `blog-<40位提交号>-<运行尝试编号>`，保留 14 天。**直接推送也会触发构建和产物上传**。启用前必须保护 `main`，只允许经受信任人员审核且 `verify` 通过的 PR 合入，禁止强推、直接推送和管理员绕过。重点审核工作流、构建系统、依赖、权限、隐私与数据库改动。
+- 发往 `main` 的 PR 只运行验证。`Hitori404/blog` 的 `main` 收到 `push` 后，验证成功才上传 `blog-<40位提交号>-<运行尝试编号>`，保留 14 天。**直接推送也会触发构建和产物上传**。启用前必须保护 `main`，只允许经受信任人员审核且 `verify` 通过的 PR 合入，禁止强推、直接推送和管理员绕过。重点审核工作流、构建系统、依赖、权限、隐私与数据库改动。
 - 服务器主动查询 GitHub，仅选择当前 `main` 提交的指定工作流和成功的 `push` 运行。核对仓库名称与固定 ID、分支、工作流路径、提交、运行编号、尝试编号、工作流正文及归档 SHA-256。部署前再次核对 main 和成功运行，拒收较旧提交、过期产物和重跑前的旧包。每次只取当前 main，连续合并可能跳过中间版本。归档必须只包含 `blog.jar`、`blog.jar.sha256`、`release.json`。逐项重算 JAR 摘要和迁移清单。摘要用于完整性校验，仍须信任经审核合入的代码和 GitHub 构建环境。
 - 发布机只使用本机安装的部署程序。更新 `deploy/`、systemd 单元或工作流时，先暂停定时器，单独审核并更新安装副本。工作流副本按字节比对，改动换行也会暂停。服务器不执行归档中的运维脚本，不开放 Webhook 端口。
 - 程序不运行生产迁移，不覆盖生产数据库，不改 Caddy、证书、SSH 或防火墙。业务应用以 `ubuntu` 身份运行。部署器需要 root 权限检查进程、保护备份、切换文件和控制 `blog.service`。现有应用账号 `ubuntu` 具有 sudo 权限，自动上线意味着新代码也能以该账号运行。启用前必须人工评估其权限和供应链风险，优先规划迁至无特权账号并同步调整部署检查。未经授权不得改变现有权限。
@@ -31,9 +31,9 @@ TMPDIR="$PWD/.local/pg-test" BOCCHI_TEST_PG16=1 python3 -B -m unittest deploy.te
 
 ## 验证真实 GitHub Actions 运行
 
-1. 首次发布前复核 `origin` 唯一推送目标为 `https://github.com/QXR0/blog.git`，以 `git ls-remote --heads origin` 确认 `main` 基线和拟新建的分支。仅推送没有关联开放 PR 的功能分支不会触发本工作流。待授权后，推送已审查的精确提交到同名功能分支，禁止直接推送到 `main`。
+1. 首次发布前复核 `origin` 唯一推送目标为 `https://github.com/Hitori404/blog.git`，以 `git ls-remote --heads origin` 确认 `main` 基线和拟新建的分支。仅推送没有关联开放 PR 的功能分支不会触发本工作流。待授权后，推送已审查的精确提交到同名功能分支，禁止直接推送到 `main`。
 2. 开向 `main` 的 PR 后，在 Checks 中核对 PR 的源提交和目标分支，确认 `Bocchi / verify` 由 `pull_request` 事件触发。默认检出 [PR 的临时合并结果](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)。核对部署测试、Node.js 测试、Maven 单测和集成测试的实际执行数，确认打包和上传两步均跳过。PR 验证不提供可部署的归档。
-3. 合入后，重新读取远端 `main` 的 SHA。在 [Actions](https://github.com/QXR0/blog/actions) 和[工作流运行 API](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow) 中筛选 `blog-ci.yml`、`event=push`、`branch=main`、`head_sha=<合入后的 SHA>`。核对最新运行的来源仓库及 ID、工作流路径、`completed`、`success`、运行 ID 和尝试编号。不要沿用 PR 的提交号或尝试编号。
+3. 合入后，重新读取远端 `main` 的 SHA。在 [Actions](https://github.com/Hitori404/blog/actions) 和[工作流运行 API](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow) 中筛选 `blog-ci.yml`、`event=push`、`branch=main`、`head_sha=<合入后的 SHA>`。核对最新运行的来源仓库及 ID、工作流路径、`completed`、`success`、运行 ID 和尝试编号。不要沿用 PR 的提交号或尝试编号。
 4. 通过[产物 API](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact) 核实唯一且未过期的 `blog-<main SHA>-<尝试编号>` 绑定上述运行和提交。使用已获授权的只读访问下载原始 ZIP。以下命令在已审查的本地仓库中执行，输入独立取得的运行信息和 API 返回的 `sha256:...` 摘要。它会校验 ZIP、内层 JAR、校验文件和发布清单，不执行 JAR。归档重新压缩会改变摘要。
 
 ```sh
@@ -110,7 +110,7 @@ sudo systemctl daemon-reload
 
 #### 部署器的最小只读权限
 
-获准后由凭据管理员选择有期限的 GitHub fine-grained PAT，资源所有者为 `QXR0`，仅选择 `QXR0/blog`。保留默认的 Metadata 只读权限，仅增加下面两项仓库读取权限。已按旧版只授予 Actions 读取权限的安装，升级前须重新核实授权。无需写权限、Workflows 权限或工作站的登录令牌。
+获准后由凭据管理员选择有期限的 GitHub fine-grained PAT，资源所有者为 `Hitori404`，仅选择 `Hitori404/blog`。保留默认的 Metadata 只读权限，仅增加下面两项仓库读取权限。已按旧版只授予 Actions 读取权限的安装，升级前须重新核实授权。无需写权限、Workflows 权限或工作站的登录令牌。
 
 | 权限 | 认证 GET 请求 | 完整一轮 |
 | --- | --- | ---: |
@@ -119,7 +119,7 @@ sudo systemctl daemon-reload
 
 通过受保护的渠道将单行授权交给 `/etc/blog-deploy/github-read`，父目录 `0700`，文件 `root:root`、`0600`，安排到期前轮换。定时单元通过 `LoadCredential` 读取，手工预检读取本机受限文件。凭据缺失、无效或请求失败会停止本轮，绝不降级为匿名访问。不要把令牌放入 Git、CI、命令行、聊天、日志、应用环境或产物。
 
-部署器仅向 `https://api.github.com/repos/QXR0/blog/` 下上述固定路径发送授权头。仅 ZIP 入口接收一次 302，随后新建独立 HTTPS 连接，访问 `*.blob.core.windows.net` 或 `*.githubusercontent.com` 的签名地址，不带认证信息。禁止二次跳转、输出签名地址及响应正文。只有存储连接可写下载文件，校验规则不变。
+部署器仅向 `https://api.github.com/repos/Hitori404/blog/` 下上述固定路径发送授权头。仅 ZIP 入口接收一次 302，随后新建独立 HTTPS 连接，访问 `*.blob.core.windows.net` 或 `*.githubusercontent.com` 的签名地址，不带认证信息。禁止二次跳转、输出签名地址及响应正文。只有存储连接可写下载文件，校验规则不变。
 
 ### 3. 登记基线并预检
 

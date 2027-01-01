@@ -1,15 +1,13 @@
 <!doctype html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<html lang="zh-CN" class="public-blog" data-theme="dark" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{layout :: head('关于', null)}"></head>
 <body>
 <header th:replace="~{layout :: siteNav('about')}"></header>
 <main class="wrap narrow panel about">
-  <img class="portrait" src="/images/hitori.png" alt="《孤独摇滚！》后藤一里" width="120" height="120">
-  <h1 th:text="|关于 ${siteName}|"></h1>
-  <p th:text="${description}"></p>
-  <p>这里是一间小小的个人博客。你可以从最新一篇开始读，也可以循着日期，翻翻以前的手记。</p>
+  <img class="about-avatar" src="/images/bocchiwww.gif" alt="《孤独摇滚！》后藤一里的像素动图" width="144" height="144">
+  <h1 th:text="${githubLogin}"></h1>
   <a class="text-link" href="/archive">翻阅归档 <i data-icon="next"></i></a>
-  <small class="credit"><a href="https://bocchi.rocks/special/icon_present/" rel="noreferrer">后藤一里头像 · 动画官网</a> ©はまじあき／芳文社・アニプレックス</small>
+  <small class="credit">《孤独摇滚！》后藤一里 · ©はまじあき／芳文社・アニプレックス</small>
 </main>
 </body>
 </html>

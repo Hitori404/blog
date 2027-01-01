@@ -115,7 +115,7 @@ node scripts/submit.mjs --delete-category 3 2
 - 「发布」把当前内容复制为发布版本。之后保存草稿不会影响读者正在阅读的文章。点击「更新发布」才会替换发布版本。
 - 文章管理页每行末尾的「更多操作」可查看发布版本、撤回或删除文章。「撤回」保留草稿。「删除文章」同时删除草稿和发布版本，无法撤销。
 - 在两个窗口修改同一篇文章时，如果版本冲突，先复制当前修改再刷新。系统会拒绝以旧版本覆盖新版本。
-- 首页支持按标题搜索、列表和卡片视图、深浅主题。首页卡片和文章详情可直接打开公开分类。
+- 博客前台固定使用夜间模式。首页首屏的像素夜景横幅链接到 GitHub 主页和三个精选仓库，仓库名在 `templates/index.html` 中维护。首页和关于页共用 `application.yml` 的 `blog.github-login`。搜索和翻页时隐藏横幅。首页支持按标题搜索、列表和卡片视图，首页卡片和文章详情可直接打开公开分类。
 
 ### 双向链接、代码块与 Mermaid
 
@@ -192,7 +192,7 @@ sequenceDiagram
 | `BLOG_DB_URL` | 默认 `jdbc:postgresql://127.0.0.1:5432/blog` |
 | `BLOG_DB_USERNAME`、`BLOG_DB_PASSWORD` | 默认账号 `blog`，密码由运行环境注入，不要写入仓库 |
 | `BLOG_PORT` | 端口，默认 8080 |
-| `BLOG_NAME`、`BLOG_DESCRIPTION` | 站点名称和首页简介。默认名称 Bocchi 显示粉色手写签名，改名后显示自定义文字 |
+| `BLOG_NAME`、`BLOG_DESCRIPTION` | 站点名称和简介。默认名称 Bocchi 在导航栏显示手写签名，改名后显示自定义文字。简介用于首页的读屏文本 |
 | `BLOG_PUBLIC_URL` | 规范网址和站点地图使用的站点根地址，默认 `https://bocchi404.duckdns.org`。使用其他域名时请修改此项 |
 | `BLOG_ADMIN_HASH` | 受信任的外部 BCrypt 哈希，优先于本地密码文件 |
 | `BLOG_CODEX_EXECUTABLE` | Codex 原生程序的绝对路径，Windows 仅接受 .exe |

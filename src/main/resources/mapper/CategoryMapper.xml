@@ -23,6 +23,19 @@
         SELECT id, parent_id, name, version, visible FROM article_category ORDER BY id FOR UPDATE
     </select>
 
+    <!-- 改上级或删除前仍能从旧树判断隐私。整支离开隐藏分类时，连同后代的草稿一起转为单篇私密。 -->
+    <update id="retainPrivacy">
+        UPDATE article SET private_article = TRUE
+        WHERE NOT private_article AND category_id IN (
+            WITH RECURSIVE branch(id) AS (
+                SELECT id FROM article_category WHERE id = #{id} AND id NOT IN (SELECT id FROM public_category)
+                UNION ALL
+                SELECT c.id FROM article_category c JOIN branch parent ON c.parent_id = parent.id
+            )
+            SELECT id FROM branch
+        )
+    </update>
+
     <!-- 只沿公开节点向下展开，私有节点下的整棵子树都不可见。路径数组包含自己，供聚合和筛选复用。 -->
     <sql id="visibleTree">
         WITH RECURSIVE visible_tree(id, name, path, lineage, parent_id) AS (
@@ -40,7 +53,7 @@
         <include refid="visibleTree"/>
         SELECT c.id, c.parent_id, c.name, p.article_id, p.title
         FROM visible_tree c
-        LEFT JOIN (article a JOIN published_article p ON p.article_id = a.id) ON a.category_id = c.id
+        LEFT JOIN public_article p ON p.category_id = c.id
         ORDER BY c.name, c.id, p.published_at ASC, p.article_id ASC
     </select>
 
@@ -49,8 +62,7 @@
         <include refid="visibleTree"/>,
         direct_counts AS (
             SELECT c.lineage, COUNT(*) AS total
-            FROM visible_tree c JOIN article a ON a.category_id = c.id
-            JOIN published_article p ON p.article_id = a.id
+            FROM visible_tree c JOIN public_article p ON p.category_id = c.id
             <if test="id != null">WHERE #{id} = ANY(c.lineage)</if>
             GROUP BY c.lineage
         )
@@ -64,8 +76,7 @@
     <select id="pagePublished" resultType="com.example.blog.article.entity.PublishedArticle">
         <include refid="visibleTree"/>
         SELECT p.article_id, p.title, p.summary, p.published_at
-        FROM visible_tree c JOIN article a ON a.category_id = c.id
-        JOIN published_article p ON p.article_id = a.id
+        FROM visible_tree c JOIN public_article p ON p.category_id = c.id
         WHERE #{id} = ANY(c.lineage)
         ORDER BY p.published_at DESC, p.article_id DESC
         LIMIT #{limit} OFFSET #{offset}
@@ -75,8 +86,7 @@
     <select id="listArticleCategories" resultType="com.example.blog.article.vo.ArticleCategoryVO">
         <include refid="visibleTree"/>
         SELECT p.article_id, c.id, c.name
-        FROM published_article p JOIN article a ON a.id = p.article_id
-        JOIN visible_tree c ON c.id = a.category_id
+        FROM public_article p JOIN visible_tree c ON c.id = p.category_id
         WHERE p.article_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>

@@ -58,7 +58,8 @@
       <div id="status-tabs">
         <button data-filter="all" aria-pressed="true">全部</button>
         <button data-filter="draft" aria-pressed="false">草稿</button>
-        <button data-filter="public" aria-pressed="false">已发布</button>
+        <button data-filter="public" aria-pressed="false">已公开</button>
+        <button data-filter="private" aria-pressed="false">私密</button>
         <button data-filter="modified" aria-pressed="false">有未发布修改</button>
       </div>
       <div id="selection" hidden>
@@ -80,7 +81,8 @@
         <span th:each="entry : ${counts.categories}" th:attr="data-count-key=${entry.key}" th:text="${entry.value}"></span>
       </div>
     <article class="admin-row" th:each="post : ${drafts.items}" draggable="true"
-             th:attr="data-id=${post.id},data-version=${post.version},data-kind=${post.published ? 'public':'draft'},
+             th:attr="data-id=${post.id},data-version=${post.version},data-published=${post.published},
+                      data-private=${post.privateArticle},data-category-hidden=${post.categoryHidden},
                       data-modified=${post.modified},data-category=${post.categoryId},data-starred=${post.starred}">
       <input type="checkbox" class="pick" th:aria-label="|选择 ${post.title}|">
       <div class="article-info">
@@ -89,6 +91,8 @@
           <button class="round star" th:aria-pressed="${post.starred}" aria-label="星标"><i data-icon="star"></i></button>
         </div>
         <div class="metadata">
+          <span th:if="${post.privateArticle}" class="private-label">私密</span>
+          <span th:if="${post.categoryHidden}" class="private-label">分类未公开</span>
           <span class="badge" th:classappend="${post.modified ? 'modified' : (post.published ? 'success' : 'draft')}"
                 th:text="${post.modified ? '有未发布修改' : (post.published ? '已发布' : '草稿')}"></span>
           <button class="folder-link"><i data-icon="folder"></i><span>未分类</span></button>
@@ -101,7 +105,14 @@
         <details class="row-menu">
           <summary class="round" title="更多操作" aria-label="更多操作"><i data-icon="more"></i></summary>
           <div>
-            <a th:if="${post.published}" th:href="@{/articles/{id}(id=${post.id})}"><i data-icon="eye"></i>查看公开版本</a>
+            <a th:if="${post.published}" th:href="@{/articles/{id}(id=${post.id})}">
+              <i data-icon="eye"></i>
+              <span th:text="${post.privateArticle or post.categoryHidden ? '查看私密版本' : '查看公开版本'}"></span>
+            </a>
+            <button data-action="privacy">
+              <i th:attr="data-icon=${post.privateArticle ? 'unlock' : 'lock'}"></i>
+              <span th:text="${post.privateArticle ? '取消私密' : '设为私密'}"></span>
+            </button>
             <button data-action="unpublish" th:if="${post.published}"><i data-icon="undo"></i>撤回</button>
             <button data-action="delete" class="danger"><i data-icon="trash"></i>删除文章</button>
           </div>

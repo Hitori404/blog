@@ -340,7 +340,11 @@ class BlogHttpIT {
         mvc.perform(admin(get("/admin/editor").param("id", Long.toString(first.id()))))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("内部笔记")))
                 .andExpect(content().string(containsString("data-category=\"" + root + "\"")));
-        for (String path : List.of("/", "/archive", "/search?q=java", "/articles/" + first.id())) {
+        assertHidden("/articles/" + first.id());
+        mvc.perform(admin(get("/articles/" + first.id()))).andExpect(status().isOk())
+                .andExpect(content().string(containsString(TITLE)))
+                .andExpect(content().string(not(containsString("内部笔记"))));
+        for (String path : List.of("/", "/archive", "/search?q=java")) {
             assertVisitorView(path);
             mvc.perform(get(path)).andExpect(content().string(not(containsString("内部笔记"))))
                     .andExpect(content().string(not(containsString("子目录草稿"))));

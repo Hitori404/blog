@@ -25,6 +25,7 @@ public interface ArticleConverter {
     @Mapping(target = "summary", defaultValue = "")
     @Mapping(target = "content", defaultValue = "")
     @Mapping(target = "categoryId", source = "categoryId")
+    @Mapping(target = "privateArticle", defaultValue = "false")
     Article toEntity(ArticleCreateDTO dto);
 
     /** 完整替换草稿时将缺省正文和摘要清空，版本只能用于更新条件。 */
@@ -48,13 +49,16 @@ public interface ArticleConverter {
     /** 保留查询结果的顺序，生成后台列表。 */
     List<ArticleSummaryVO> toSummaryVOList(List<Article> drafts);
 
-    /** 将快照转换为公开文章详情，去掉版本号。 */
+    /** 将获准阅读的快照转换为文章详情，去掉版本号。 */
     @Mapping(target = "id", source = "articleId")
     PublishedArticleVO toPublishedVO(PublishedArticle snapshot);
 
     /** 为引用来源提取已发布的标识、标题和摘要，不向页面传递引用来源的正文。 */
     @Mapping(target = "id", source = "articleId")
     ArticleLinkVO toLinkVO(PublishedArticle snapshot);
+
+    /** 从已鉴权的详情提取当前请求中的引用来源，私密来源不得写入公共索引。 */
+    ArticleLinkVO toLinkVO(PublishedArticleVO post);
 
     /** 公开列表只包含快照的标题、摘要、标识和发布时间。 */
     @Mapping(target = "id", source = "articleId")

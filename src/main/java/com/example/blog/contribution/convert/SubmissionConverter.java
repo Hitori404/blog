@@ -9,7 +9,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
 
-/** 作者只可写入内容字段，审核人只能指定归档分类。 */
+/** 作者只可写入内容字段，审核人可指定归档分类与可见性。 */
 @Mapper(componentModel = "spring")
 public interface SubmissionConverter {
     /** 从新稿提取内容，不允许指定作者或状态。 */
@@ -26,7 +26,8 @@ public interface SubmissionConverter {
     @Mapping(target = "content", defaultValue = "")
     void update(ArticleUpdateDTO dto, @MappingTarget Submission submission);
 
-    /** 只把被审核的内容和管理员选定的分类写入正式文章。 */
+    /** 只把被审核的内容和管理员选定的分类、可见性写入正式文章。 */
     @Mapping(target = "categoryId", source = "categoryId")
-    ArticleCreateDTO toArticle(Submission submission, Long categoryId);
+    @Mapping(target = "privateArticle", source = "privateArticle")
+    ArticleCreateDTO toArticle(Submission submission, Long categoryId, Boolean privateArticle);
 }

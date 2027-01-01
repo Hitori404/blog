@@ -124,6 +124,17 @@ button.star .icon { width: 16px; height: 16px; }
 .editor-category select { width: auto; max-width: 55%; margin: 0; padding: 5px 8px; text-overflow: ellipsis; }
 .editor-category .round { width: 30px; height: 30px; flex: none; }
 .editor-category .icon { width: 17px; }
+.article-privacy { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; margin: 12px 0 16px; }
+.article-privacy .privacy-choice, .contributions .privacy-choice {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); cursor: pointer;
+}
+.article-privacy .privacy-choice:has(:checked) { color: var(--accent); }
+.privacy-choice .icon { width: 16px; height: 16px; }
+.privacy-choice input[type=checkbox] {
+    width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--primary); cursor: pointer;
+}
+#privacy-hint { color: var(--muted); font-size: 13px; }
+#status-tabs { overflow-x: auto; white-space: nowrap; }
 #toast { overflow-wrap: anywhere; }
 
 @media (max-width: 1020px) {

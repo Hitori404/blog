@@ -23,6 +23,14 @@
       <small id="category-hint" th:hidden="${article == null}">更改分类即时保存</small>
       <button class="text-link" id="revisions" th:hidden="${article == null}">历史版本</button>
     </div>
+    <div class="article-privacy">
+      <label class="privacy-choice">
+        <input type="checkbox" id="private-article" autocomplete="off" aria-describedby="privacy-hint"
+               th:checked="${article != null and article.privateArticle}">
+        <i data-icon="lock"></i>设为私密
+      </label>
+      <small id="privacy-hint" role="status"></small>
+    </div>
     <input id="title" aria-label="文章标题" placeholder="输入文章标题" maxlength="200" th:value="${article?.title}">
     <textarea id="summary" rows="2" aria-label="文章摘要" placeholder="添加摘要（选填）" maxlength="500" th:text="${article?.summary}"></textarea>
     <div class="tools">

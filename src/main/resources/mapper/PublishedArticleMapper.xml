@@ -1,10 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.blog.article.mapper.PublishedArticleMapper">
+    <!-- 仅详情可按身份读取私密快照，投稿归属取自审核时建立的唯一关联，未授权与不存在均无结果。 -->
+    <select id="getReadable" resultType="com.example.blog.article.entity.PublishedArticle">
+        SELECT p.article_id, p.title, p.summary, p.content, p.published_at,
+               a.restricted AS private_article
+        FROM published_article p JOIN article_scope a ON a.id = p.article_id
+        WHERE p.article_id = #{id}
+        <if test="!administrator">
+            AND (NOT a.restricted
+            <if test="author != null">
+                OR EXISTS (SELECT 1 FROM submission s
+                           WHERE s.article_id = p.article_id AND s.username = #{author})
+            </if>
+            )
+        </if>
+    </select>
+
     <!-- 字符串筛选只减少传输量。正文中实际存在的引用由 CommonMark 文本节点决定。 -->
     <select id="scanLinkSources" resultType="com.example.blog.article.entity.PublishedArticle" fetchSize="64">
         SELECT article_id, title, summary, content
-        FROM published_article
+        FROM public_article
         WHERE strpos(content, '[[') > 0
         ORDER BY published_at DESC, article_id DESC
     </select>
@@ -12,7 +28,7 @@
     <!-- 单个数组参数不受大量占位符的限制。只保留唯一匹配，不能任意选取重名文章。 -->
     <select id="listUniqueTargets" resultType="com.example.blog.article.vo.ArticleLinkVO">
         SELECT MIN(article_id) AS id, title, MIN(summary) AS summary
-        FROM published_article
+        FROM public_article
         WHERE title = ANY (#{titles,jdbcType=ARRAY,typeHandler=org.apache.ibatis.type.ArrayTypeHandler})
         GROUP BY title HAVING COUNT(*) = 1
     </select>
@@ -25,19 +41,19 @@
     </sql>
 
     <select id="countByTitle" resultType="long">
-        SELECT COUNT(*) FROM published_article
+        SELECT COUNT(*) FROM public_article
         <where><include refid="titleFilter"/></where>
     </select>
 
     <select id="listPublishedIds" resultType="long">
-        SELECT article_id FROM published_article
+        SELECT article_id FROM public_article
         ORDER BY article_id
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
     <select id="pageByTitle" resultType="com.example.blog.article.entity.PublishedArticle">
         SELECT article_id, title, summary, published_at
-        FROM published_article
+        FROM public_article
         <where>
             <include refid="titleFilter"/>
             <if test="cursor != null">

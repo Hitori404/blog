@@ -7,7 +7,7 @@
 <th:block th:replace="~{reader-sides :: controls}"></th:block>
 <div id="shell">
   <aside th:replace="~{reader-sides :: left}"></aside>
-  <main id="paper" class="reader" th:attr="data-article-id=${post.id}">
+  <main id="paper" class="reader" th:attr="data-article-id=${post.id},data-private=${post.privateArticle}">
     <header id="intro">
       <div class="between article-nav">
         <nav class="crumbs" aria-label="面包屑导航">
@@ -25,6 +25,7 @@
       </div>
       <h1 class="article-title" th:text="${post.title}"></h1>
       <div class="metadata">
+        <span class="private-label" th:if="${post.privateArticle}">私密</span>
         <span th:replace="~{layout :: byline(${byline})}"></span>
         <time th:datetime="${post.publishedAt}"><i data-icon="date"></i><span th:text="${#temporals.format(post.publishedAt, 'yyyy 年 MM 月 dd 日')}"></span></time>
         <a class="post-category" th:if="${postCategory != null}" th:href="@{/categories/{id}(id=${postCategory.id})}" th:text="${postCategory.name}"></a>

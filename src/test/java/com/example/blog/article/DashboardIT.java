@@ -181,6 +181,8 @@ class DashboardIT {
                 .andExpect(jsonPath("$.data", hasSize(1)))
                 .andExpect(jsonPath("$.data[0].categoryId").value(child));
         mvc.perform(get(SELECTION).param("scope", "stars").param("status", "public"))
+                .andExpect(jsonPath("$.data", hasSize(0)));
+        mvc.perform(get(SELECTION).param("scope", "stars").param("status", "private"))
                 .andExpect(jsonPath("$.data", hasSize(1))).andExpect(jsonPath("$.data[0].id").value(draft.id()));
         mvc.perform(get(SELECTION).param("scope", "unclassified").param("status", "draft"))
                 .andExpect(jsonPath("$.data", hasSize(1)));

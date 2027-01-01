@@ -20,6 +20,8 @@
         th:attr="data-id=${item.id},data-version=${item.version},data-category=${item.categoryId},data-author=${item.username}">
     <label>发布到<select th:replace="~{admin/categories :: picker}"></select></label>
     <small class="category-note" id="category-note" hidden></small>
+    <label class="privacy-choice"><input type="checkbox" name="privateArticle" autocomplete="off">设为私密</label>
+    <small class="category-note" id="review-visibility" role="status"></small>
     <label>修改意见<textarea name="reason" rows="3" maxlength="500" placeholder="退回时必填，仅作者可见"></textarea></label>
     <p class="error" id="feedback" role="alert" hidden></p>
     <div class="actions"><button class="btn secondary" type="submit" value="return">退回修改</button>

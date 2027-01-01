@@ -36,6 +36,8 @@
 #batch-items li + li { border-top: 1px solid var(--line); }
 #batch-items li::marker { color: var(--faint); }
 #batch-items select { font-size: 14px; padding: 7px 10px; margin-bottom: 0; }
+.contributions .privacy-choice { margin: 10px 12px 0 0; }
+.contributions .privacy-choice:has(:checked) { color: var(--accent); }
 .contributions .actions { flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; gap: 16px; font-size: 14px; }
 .contributions .metadata { gap: 10px; }
 .contributions .badge { color: var(--accent); background: var(--wash); border-radius: 8px; padding: 3px 10px; }

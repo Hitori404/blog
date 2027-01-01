@@ -4,6 +4,7 @@ import com.example.blog.article.Markdown;
 import com.example.blog.article.dto.ArticleCreateDTO;
 import com.example.blog.article.dto.ArticleDeleteDTO;
 import com.example.blog.article.dto.ArticleMoveDTO;
+import com.example.blog.article.dto.ArticlePrivacyDTO;
 import com.example.blog.article.dto.ArticleStarDTO;
 import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.dto.ArticleVersionDTO;
@@ -86,7 +87,13 @@ public class AdminArticleController {
         return Result.success(articleService.updateArticle(id, draft));
     }
 
-    /** 发布已保存的非空正文，替换同一篇文章的公开快照。 */
+    /** 按管理员看到的版本更改发布范围，不替换已发布内容，版本过期时返回 409。 */
+    @PutMapping("/articles/{id}/privacy")
+    public Result<ArticleVO> privacy(@PathVariable long id, @Valid @RequestBody ArticlePrivacyDTO request) {
+        return Result.success(articleService.setPrivacy(id, request.version(), request.privateArticle()));
+    }
+
+    /** 发布已保存的非空正文，保留文章当前的阅读范围。 */
     @PostMapping("/articles/{id}/publish")
     public Result<ArticleVO> publish(@PathVariable long id, @Valid @RequestBody ArticleVersionDTO request) {
         return Result.success(articleService.publishArticle(id, request.version()));

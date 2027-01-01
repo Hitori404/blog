@@ -12,20 +12,21 @@
 
     <!-- 按快照版本判断是否有未发布的保存记录，避免加载或比较两份正文。 -->
     <sql id="draftColumns">
-        a.id, a.title, a.summary, a.version, a.created_at, a.updated_at, a.category_id, a.starred, p.published_at,
+        a.id, a.title, a.summary, a.version, a.created_at, a.updated_at, a.category_id, a.starred,
+        a.private_article, a.category_hidden, p.published_at,
         (p.article_id IS NOT NULL) AS published,
         (p.article_id IS NOT NULL AND p.version &lt;&gt; a.version) AS modified
     </sql>
 
     <select id="getWithPublication" resultType="com.example.blog.article.entity.Article">
         SELECT <include refid="draftColumns"/>, a.content
-        FROM article a LEFT JOIN published_article p ON a.id = p.article_id
+        FROM article_scope a LEFT JOIN published_article p ON a.id = p.article_id
         WHERE a.id = #{id}
     </select>
 
     <select id="listWithPublication" resultType="com.example.blog.article.entity.Article">
         SELECT <include refid="draftColumns"/>
-        FROM article a LEFT JOIN published_article p ON a.id = p.article_id
+        FROM article_scope a LEFT JOIN published_article p ON a.id = p.article_id
         ORDER BY a.updated_at DESC, a.id DESC
     </select>
 
@@ -44,7 +45,8 @@
             </choose>
             <choose>
                 <when test="filter.status == 'draft'">AND p.article_id IS NULL</when>
-                <when test="filter.status == 'public'">AND p.article_id IS NOT NULL</when>
+                <when test="filter.status == 'public'">AND p.article_id IS NOT NULL AND NOT a.restricted</when>
+                <when test="filter.status == 'private'">AND a.restricted</when>
                 <when test="filter.status == 'modified'">AND p.version &lt;&gt; a.version</when>
             </choose>
             <if test="filter.pattern != null">
@@ -55,7 +57,7 @@
 
     <!-- 未按发布状态过滤时，计数和全选均不需要读取快照。 -->
     <sql id="dashboardSource">
-        FROM article a
+        FROM article_scope a
         <if test="filter.status != 'all'">
             LEFT JOIN published_article p ON a.id = p.article_id
         </if>
@@ -68,7 +70,7 @@
 
     <select id="pageDashboard" resultType="com.example.blog.article.entity.Article">
         SELECT <include refid="draftColumns"/>
-        FROM article a LEFT JOIN published_article p ON a.id = p.article_id
+        FROM article_scope a LEFT JOIN published_article p ON a.id = p.article_id
         <include refid="dashboardWhere"/>
         ORDER BY a.updated_at DESC, a.id DESC
         LIMIT #{limit} OFFSET #{offset}
@@ -84,9 +86,13 @@
         FROM article GROUP BY category_id
     </select>
 
-    <!-- 每篇都要匹配移动前的分类。只改归属，保留正文版本和时间，数量不符由服务回滚。 -->
+    <!-- 同一条语句通过旧归属判断是否需要保留私密。重复移到原分类时不改变设置。 -->
     <update id="moveArticles">
-        UPDATE article SET category_id = #{targetId,jdbcType=BIGINT}
+        UPDATE article SET category_id = #{targetId,jdbcType=BIGINT},
+            private_article = private_article OR (
+                category_id IS NOT NULL AND category_id IS DISTINCT FROM #{targetId,jdbcType=BIGINT}
+                AND category_id NOT IN (SELECT id FROM public_category)
+            )
         WHERE
         <foreach collection="articles" item="source" separator=" OR ">
             (id = #{source.id} AND category_id IS NOT DISTINCT FROM #{source.categoryId,jdbcType=BIGINT})

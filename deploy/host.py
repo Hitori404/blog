@@ -188,6 +188,10 @@ def atomic_json(path, record):
             temp.unlink(missing_ok=True)
 
 
+class DeploymentBusy(BlockingIOError):
+    """仅发布锁冲突时可让定时任务正常跳过，其他 I/O 错误必须报告。"""
+
+
 @contextmanager
 def locked(paths):
     """与手动部署共用已有的两把锁，缺锁或占用时停止。"""
@@ -195,7 +199,10 @@ def locked(paths):
         for path in paths:
             stream = stack.enter_context(os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb"))
             require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), "发布锁类型异常")
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise DeploymentBusy() from None
         yield
 
 

@@ -69,7 +69,6 @@ class DeploymentTests(unittest.TestCase):
         self.github.download.side_effect = self.download
         self.current = state / "current.json"
         self.pending = state / "pending.json"
-        self.failed = state / "failed.json"
         self.base = dict(commit=BASE, jar_sha256=digest(OLD), fingerprint=self.host.fingerprint(INFO))
         host.atomic_json(self.current, self.base)
 
@@ -87,6 +86,29 @@ class DeploymentTests(unittest.TestCase):
         self.assertFalse(list(self.host.app.glob(".blog-*")))
         self.assertFalse(list(self.host.state.glob("candidate-*")))
 
+    def manual_only(self, installed, calls):
+        self.assertEqual(self.host.jar.read_bytes(), installed)
+        self.assertEqual([c[0] for c in self.calls.mock_calls], calls)
+        self.assertEqual(poll.read_record(self.current), self.base)
+        journal = poll.read_record(self.pending)
+        self.assertEqual(journal["previous"], self.base)
+        self.assertEqual(journal["candidate"]["commit"], HEAD)
+        self.assertEqual(journal["snapshot"]["database"], "test-db-digest")
+        backup = Path(journal["backup"])
+        self.assertEqual((backup / self.host.jar.relative_to("/")).read_bytes(), OLD)
+        self.assertFalse(list(self.host.app.glob(".blog-*")))
+        self.github.reset_mock()
+        with self.assertRaisesRegex(Pause, "上次发布未结束"):
+            self.apply()
+        with self.assertRaisesRegex(Pause, "上次发布未结束"):
+            poll.execute(self.host, self.github)
+        self.host.enabled.return_value = False
+        with self.assertRaisesRegex(Pause, "上次发布未结束"):
+            poll.execute(self.host, self.github, baseline=(BASE, digest(OLD)))
+        self.assertEqual(self.github.mock_calls, [])
+        self.assertEqual(poll.read_record(self.pending), journal)
+        self.assertEqual([c[0] for c in self.calls.mock_calls], calls)
+
     def test_disabled_cannot_apply(self):
         self.host.enabled.return_value = False
         with self.assertRaises(Pause):
@@ -95,7 +117,7 @@ class DeploymentTests(unittest.TestCase):
         self.unchanged()
 
     def test_busy_lock_cannot_start(self):
-        with self.host.lock(), self.assertRaises(BlockingIOError):
+        with self.host.lock(), self.assertRaises(host.DeploymentBusy):
             self.apply()
         self.github.head.assert_not_called()
         self.unchanged()
@@ -126,6 +148,13 @@ class DeploymentTests(unittest.TestCase):
         self.host.enabled.return_value = False
         with self.assertRaises(Pause):
             poll.execute(self.host, self.github, baseline=(BASE, digest(OLD)))
+        self.unchanged()
+
+    def test_cannot_rule_out_pending_on_io_error(self):
+        with patch.object(Path, "lstat", side_effect=BlockingIOError()), self.assertRaises(BlockingIOError) as error:
+            self.apply()
+        self.assertNotIsInstance(error.exception, host.DeploymentBusy)
+        self.github.head.assert_not_called()
         self.unchanged()
 
     def test_same_commit_is_noop(self):
@@ -184,15 +213,68 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(poll.read_record(self.current)["commit"], "c" * 40)
         self.unchanged()
 
-    def test_changed_content_after_backup_only_resumes_old_jar(self):
+    def test_data_changed_during_backup_review_does_not_stop_old_service(self):
+        data = self.host.app / "data/sample"
+        verify = self.host.backup_snapshot
+
+        def change(backup):
+            snapshot = verify(backup)
+            data.write_bytes(b"new during review")
+            return snapshot
+
+        self.host.backup_snapshot = change
+        with self.assertRaises(Pause):
+            self.apply()
+        self.assertFalse(self.pending.exists())
+        self.assertEqual(data.read_bytes(), b"new during review")
+        self.unchanged()
+
+    def test_main_changed_during_final_snapshot_prevents_stop(self):
+        read = self.host.data_snapshot
+
+        def advance():
+            snapshot = read()
+            if self.host.service.called and list(self.host.app.glob(".blog-*")):
+                self.github.head.return_value = "c" * 40
+            return snapshot
+
+        self.host.data_snapshot = advance
+        with self.assertRaisesRegex(Pause, "有更新的 main"):
+            self.apply()
+        self.assertFalse(self.pending.exists())
+        self.unchanged()
+
+    def test_changed_content_after_stop_does_not_resume_old_jar(self):
         self.host.stop.side_effect = lambda: setattr(self.database, "return_value", "late write")
         with self.assertRaises(Pause):
             self.apply()
-        self.host.replace.assert_not_called()
-        self.host.start.assert_called_once()
-        self.assertFalse(self.pending.exists())
-        self.assertEqual(self.host.jar.read_bytes(), OLD)
-        self.assertEqual(poll.read_record(self.current), self.base)
+        self.manual_only(OLD, ["stop"])
+
+    def test_snapshot_unavailable_after_stop_is_terminal(self):
+        self.host.stop.side_effect = lambda: setattr(self.database, "side_effect", [OSError(), "test-db-digest"])
+        with self.assertRaises(Pause):
+            self.apply()
+        self.manual_only(OLD, ["stop"])
+
+    def test_journal_failure_after_replace_never_starts_either_version(self):
+        def write(path, record):
+            if path == self.pending and record["phase"] == "starting":
+                raise OSError("disk full")
+            host.atomic_json(path, record)
+
+        with patch("deploy.poll.atomic_json", side_effect=write), self.assertRaises(Pause):
+            self.apply()
+        self.manual_only(NEW, ["stop", "replace"])
+
+    def test_old_jar_reappears_before_start(self):
+        def external_replacement():
+            if self.host.jar.read_bytes() == NEW:
+                self.host.jar.write_bytes(OLD)
+
+        self.host.require_stopped.side_effect = external_replacement
+        with self.assertRaises(Pause):
+            self.apply()
+        self.manual_only(OLD, ["stop", "replace"])
 
     def test_schema_drift_after_stop_blocks_both_versions(self):
         self.host.stop.side_effect = lambda: setattr(self.schema, "return_value", "incompatible")
@@ -379,37 +461,69 @@ class DeploymentTests(unittest.TestCase):
         self.host.stop.assert_called_once()
         self.dump.assert_called_once()
 
-    def test_health_failure_rolls_back_and_disallows_retry(self):
+    def test_identical_snapshots_do_not_authorize_rollback(self):
+        self.pages.side_effect = [None, Pause("unhealthy")]
+        with self.assertRaises(Pause):
+            self.apply()
+        self.manual_only(NEW, ["stop", "replace", "start", "stop"])
+        self.assertEqual(self.pages.call_count, 2)
+
+    def test_failed_candidate_is_blocked_even_after_manual_recovery(self):
+        self.pages.side_effect = [None, Pause("unhealthy")]
+        with self.assertRaises(Pause):
+            self.apply()
+        self.manual_only(NEW, ["stop", "replace", "start", "stop"])
+        # 仅在测试目录模拟人工恢复并归档中断记录，继续拒收同一故障提交。
+        self.host.jar.write_bytes(OLD)
+        self.pending.rename(self.host.state / "reviewed.json")
+        self.host.enabled.return_value = True
+        with self.assertRaisesRegex(Pause, "故障提交"):
+            self.apply()
+        self.github.download.assert_not_called()
+        self.host.start.assert_called_once()
+
+    def test_late_writers_after_matching_snapshot_cannot_race_a_rollback(self):
+        data = self.host.app / "data/sample"
+        snapshot = self.host.data_snapshot
+
+        def after_candidate_stop():
+            if self.host.stop.call_count == 2:
+                # 让后续查询也只看到写入前的一致视图，模拟最后一次取样后才提交。
+                last_read = snapshot()
+                self.assertEqual(last_read, poll.read_record(self.pending)["snapshot"])
+                self.host.data_snapshot = Mock(return_value=last_read)
+                self.database.return_value = "late commit"
+                data.write_bytes(b"late file")
+
+        self.host.stop.side_effect = after_candidate_stop
         self.pages.side_effect = [None, Pause("unhealthy"), None]
         with self.assertRaises(Pause):
             self.apply()
-        self.assertEqual([c[0] for c in self.calls.mock_calls], ["stop", "replace", "start"] * 2)
-        self.assertEqual(self.host.jar.read_bytes(), OLD)
-        self.assertEqual(poll.read_record(self.current), self.base)
-        self.assertEqual(poll.read_record(self.failed)["commit"], HEAD)
-        self.assertFalse(self.pending.exists())
-        self.assertEqual(self.pages.call_count, 3)
-        with self.assertRaises(Pause):
-            self.apply()
-        self.dump.assert_called_once()
+        self.manual_only(NEW, ["stop", "replace", "start", "stop"])
+        self.assertEqual(self.database.return_value, "late commit")
+        self.assertEqual(data.read_bytes(), b"late file")
 
-    def test_start_failure_restores_old_package(self):
-        self.host.start.side_effect = [OSError("simulated startup failure"), None]
+    def test_start_timeout_stops_candidate_without_restoring_old_package(self):
+        self.host.start.side_effect = TimeoutError()
         with self.assertRaises(Pause):
             self.apply()
-        self.assertEqual(self.host.jar.read_bytes(), OLD)
-        self.assertEqual(self.host.start.call_count, 2)
-        self.assertFalse(self.pending.exists())
+        self.manual_only(NEW, ["stop", "replace", "start", "stop"])
 
     def test_failed_stop_cannot_interrupt_healthy_old_instance_twice(self):
         self.host.stop.side_effect = OSError("simulated stop failure")
         with self.assertRaises(Pause):
             self.apply()
-        self.host.stop.assert_called_once()
-        self.host.replace.assert_not_called()
-        self.host.start.assert_not_called()
-        self.assertEqual(self.host.jar.read_bytes(), OLD)
-        self.assertEqual(poll.read_record(self.current), self.base)
+        self.manual_only(OLD, ["stop"])
+
+    def test_stop_timeout_even_if_already_inactive_never_restarts_old_jar(self):
+        def timed_out():
+            self.host.service.side_effect = Pause("inactive")
+            raise TimeoutError()
+
+        self.host.stop.side_effect = timed_out
+        with self.assertRaises(Pause):
+            self.apply()
+        self.manual_only(OLD, ["stop"])
 
     def test_failed_stop_cannot_start_under_unknown_service_state(self):
         def stopped():
@@ -442,19 +556,16 @@ class DeploymentTests(unittest.TestCase):
             self.host.stage(self.host.jar, digest(NEW))
         self.unchanged()
 
-    def test_corrupted_rollback_package_is_not_started(self):
-        def damage_fallback(_):
+    def test_service_with_third_party_jar_is_not_stopped_as_our_candidate(self):
+        def replace_externally(_):
             if self.host.jar.read_bytes() == NEW:
-                old, = self.host.app.glob(".blog-*")
-                old.write_bytes(b"bad fallback")
+                self.host.jar.write_bytes(b"external change")
                 raise Pause("unhealthy")
 
-        self.pages.side_effect = damage_fallback
+        self.pages.side_effect = replace_externally
         with self.assertRaises(Pause):
             self.apply()
-        self.assertTrue(self.pending.exists())
-        self.host.start.assert_called_once()
-        self.assertEqual(self.host.jar.read_bytes(), NEW)
+        self.manual_only(b"external change", ["stop", "replace", "start"])
 
     def test_incompatible_schema_prevents_rollback(self):
         def change_schema(_):
@@ -473,13 +584,12 @@ class DeploymentTests(unittest.TestCase):
             self.apply()
         self.dump.assert_called_once()
 
-    def test_failed_rollback_probe_leaves_pending(self):
-        self.pages.side_effect = [None, Pause("unhealthy"), Pause("still unhealthy")]
+    def test_candidate_stop_failure_leaves_pending_and_never_restarts(self):
+        self.pages.side_effect = [None, Pause("unhealthy")]
+        self.host.stop.side_effect = [None, TimeoutError()]
         with self.assertRaises(Pause):
             self.apply()
-        self.assertTrue(self.pending.exists())
-        self.assertEqual(self.host.jar.read_bytes(), OLD)
-        self.assertEqual(poll.read_record(self.current), self.base)
+        self.manual_only(NEW, ["stop", "replace", "start", "stop"])
 
 
 class DatabaseToolsTests(unittest.TestCase):

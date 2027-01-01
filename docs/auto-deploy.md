@@ -1,6 +1,6 @@
 # Bocchi 单机自动部署
 
-**默认关闭。** 仓库提供 GitHub Actions 工作流、Python 程序、systemd 单元和离线测试。提交这些文件不会向服务器分发部署程序、配置凭据或启用定时器。只有已获授权的运维人员才能执行下文的服务器变更步骤。首次启用前，应在独立的预发布主机演练成功发布、备份失败、健康检查失败回退和中断恢复。
+**默认关闭。** 仓库提供 GitHub Actions 工作流、Python 程序、systemd 单元和离线测试。提交这些文件不会向服务器分发部署程序、配置凭据或启用定时器。只有已获授权的运维人员才能执行下文的服务器变更步骤。首次启用前，应在独立的预发布主机演练成功发布、备份失败、健康检查失败后停服、人工恢复和中断处理。**切换失败可能导致持续停服，需要值班人员及时接管。**
 
 ## 边界与信任关系
 
@@ -29,6 +29,27 @@ TMPDIR="$PWD/.local/pg-test" BOCCHI_TEST_PG16=1 python3 -B -m unittest deploy.te
 
 完整 Maven 集成测试会初始化临时数据库并执行测试库迁移。若当前审查范围禁止执行任何迁移或生成凭据，请勿在本机运行 `verify` 或涉及管理员初始化的测试。获准使用隔离 CI 后，复核完整报告和产物。服务器 `--check` 需要真实运行环境和 GitHub 访问条件，不属于离线测试。
 
+## 验证真实 GitHub Actions 运行
+
+1. 首次发布前复核 `origin` 唯一推送目标为 `https://github.com/QXR0/blog.git`，以 `git ls-remote --heads origin` 确认 `main` 基线和拟新建的分支。仅推送没有关联开放 PR 的功能分支不会触发本工作流。待授权后，推送已审查的精确提交到同名功能分支，禁止直接推送到 `main`。
+2. 开向 `main` 的 PR 后，在 Checks 中核对 PR 的源提交和目标分支，确认 `Bocchi / verify` 由 `pull_request` 事件触发。默认检出 [PR 的临时合并结果](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)。核对部署测试、Node.js 测试、Maven 单测和集成测试的实际执行数，确认打包和上传两步均跳过。PR 验证不提供可部署的归档。
+3. 合入后，重新读取远端 `main` 的 SHA。在 [Actions](https://github.com/QXR0/blog/actions) 和[工作流运行 API](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow) 中筛选 `blog-ci.yml`、`event=push`、`branch=main`、`head_sha=<合入后的 SHA>`。核对最新运行的来源仓库及 ID、工作流路径、`completed`、`success`、运行 ID 和尝试编号。不要沿用 PR 的提交号或尝试编号。
+4. 通过[产物 API](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact) 核实唯一且未过期的 `blog-<main SHA>-<尝试编号>` 绑定上述运行和提交。使用已获授权的只读访问下载原始 ZIP。以下命令在已审查的本地仓库中执行，输入独立取得的运行信息和 API 返回的 `sha256:...` 摘要。它会校验 ZIP、内层 JAR、校验文件和发布清单，不执行 JAR。归档重新压缩会改变摘要。
+
+```sh
+python3 -B - "${ARTIFACT_ZIP:?}" "${ARCHIVE_DIGEST:?}" "${MAIN_SHA:?}" "${RUN_ID:?}" "${RUN_ATTEMPT:?}" <<'PY'
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from deploy.artifact import unpack
+
+archive, digest, commit, run, attempt = sys.argv[1:]
+with TemporaryDirectory() as work:
+    meta = unpack(Path(archive), Path(work) / "blog.jar", digest, commit, int(run), int(attempt))
+    print(meta["commit"], meta["jar_sha256"])
+PY
+```
+
 ## 先处理数据库和版本差异
 
 [版本检查](../deploy/artifact.py) 比对运行 JAR、候选 JAR 中逐份 SQL 的文件名、版本、SHA-256、Flyway 校验值，以及生产库 `flyway_schema_history` 的完整记录。数据库结构、配置、权限或启动策略与已登记版本不匹配时，暂停人工核实。服务器也会检查两个提交之间的改动，对迁移、鉴权、构建、已识别的隐私变更和无法完整审核的差异暂停。重点关注 `AuthorServiceImpl.java`、`ReaderServiceImpl.java`、`AuthorMapper.xml` 和 `PublishedArticleMapper.xml` 等决定访问范围的文件。程序无法判断所有业务语义，合并前仍须人工审核。
@@ -48,7 +69,7 @@ TMPDIR="$PWD/.local/pg-test" BOCCHI_TEST_PG16=1 python3 -B -m unittest deploy.te
 | 配置 | `/etc/blog-db/blog.env`、`/etc/systemd/system/blog.service` 和同名 `.d` 目录，`SPRING_FLYWAY_ENABLED=false`，无未纳管的外部应用配置 |
 | 运行条件 | `/usr/bin/python3`、`runuser`、`setpriv`、系统低权限账号 `nobody`、`ss`、`systemctl`、`journalctl`，有效 CA 证书，`/srv/bocchi-search-console/` 下有且仅有一个名称符合 `google<16位小写十六进制>.html` 的常规验证文件，可通过 HTTPS 访问 GitHub API、产物存储和本站 |
 | 发布互斥 | 已有 `/home/ubuntu/.blog-release.lock` 和 `/home/ubuntu/blog/.release.lock` 两个普通文件，手工发布也必须按此顺序取得排他锁 |
-| 存储 | 状态盘可用空间不足 1 GiB 时会暂停，实际还须容纳完整备份和候选包。应用目录所在磁盘至少能再暂存新旧两份 JAR。服务私有 `/tmp` 还需容纳一份完整恢复库及其 WAL。程序不自动删除历史备份，须监控容量并另行管理保留期限 |
+| 存储 | 状态盘可用空间不足 1 GiB 时会暂停，实际还须容纳完整备份和候选包。应用目录所在磁盘至少能再暂存一份 JAR。服务私有 `/tmp` 还需容纳一份完整恢复库及其 WAL。程序不自动删除历史备份，须监控容量并另行管理保留期限 |
 
 ### 2. 安装已审查的文件
 
@@ -97,14 +118,14 @@ sudo journalctl -u blog-deploy.service -n 60 --no-pager
 ## 备份、验收与恢复
 
 1. 若新旧 JAR 字节相同，复验成功后仅更新版本记录。需要换包时，在受限的临时目录中准备备份，切换前复核通过才将备份归档到 `/var/lib/blog-deploy/backups/` 下带时间戳和提交前缀的目录。备份旧包、`data/`、应用环境文件、systemd 单元和附加配置、原版本记录及 `blog.dump`。按相对根目录的路径保存文件，另写 `sha256.json`。校验归档表清单、所有文件摘要及下述隔离恢复结果。备份含敏感数据，不得上传到 GitHub。备份副本仅供受限读取，人工恢复时须另行核对源文件属主、模式和 ACL。
-2. 将新旧 JAR 暂存到应用目录，复查当前运行实例、配置、数据库结构、最新提交和构建。写入 `pending.json` 后才停止应用。停服后复查数据、配置和数据库结构。备份后有新写入时取消切换，只在原配置与结构仍兼容且尚未尝试启动候选时恢复原服务。检查通过才同目录原子替换并启动。正常部署不替换业务配置和数据目录。
+2. 将候选 JAR 暂存到应用目录，复查运行实例、配置、数据库结构、备份数据摘要、最新提交和构建。此时发现数据变化，保留运行中的原服务。写入 `pending.json` 后才开始停服。停服后复查数据、配置和数据库结构，通过后同目录原子替换，启动前再次核对候选 JAR 摘要。正常部署不替换业务配置和数据目录。
 3. 检查本机首页、服务和日志、仅监听 `127.0.0.1:8080`，用验证证书的 HTTPS 请求核对首页、图标、归档、规范网址、公开文章详情、站点地图、robots、后台登录及匿名限制、Google 验证文件。V6 以 `published_article` 为准，V7 以 `public_article` 为准。无公开文章时跳过详情。当前仅支持单份站点地图。
-4. 验收通过后记录新版本，正常业务新增不影响成功发布。若切换失败且已尝试启动候选，先停候选，再核对数据快照、结构、配置和旧包。仅在数据未变且兼容性确认后恢复旧 JAR 并重复验收。**不自动还原 PostgreSQL、应用凭据或数据目录**。若无法确认兼容，可能保持停服，须立刻人工处理。
+4. 验收通过后记录新版本，再清除 `pending.json`。正常业务新增不影响成功发布。切换失败时保留中断记录。若已尝试启动候选且磁盘仍是本次候选包，尝试停下并确认状态。若原包停服超时、切换中断、候选无法确认已停或成功后的版本记录写入失败，立即人工核实进程和文件。**任何失败路径都不会自动换回或启动旧包，不会从备份覆盖 PostgreSQL、应用凭据或数据目录。**
 
 ### PostgreSQL 一致性与恢复边界
 
 - `pg_dump -Fc` 导出单库一致快照。归档始终由管理员保管。发布器先验证目录，再在私有临时目录用低权限身份创建独立空集群，不开放 TCP，使用本地 peer 认证。恢复前验证数据目录和监听设置，`pg_restore` 仅通过该实例的专用 Unix 套接字，以单事务、遇错退出方式读取归档。程序没有针对生产库的恢复入口。
-- 从恢复实例和在线只读查询分别计算全部 7 张表的行数和逐行内容摘要，并核对 3 个标识序列的值和调用状态。同步比对 `data/` 全部文件内容。停服后复查，避免在线备份期间写入的内容被忽略。数据库、序列和文件系统之间没有跨系统事务，应用以外的写入方须在维护期间暂停。检测到新对象、差异或状态未知时禁止跨版本自动回退。
+- 从恢复实例和在线只读查询分别计算全部 7 张表的行数和逐行内容摘要，并核对 3 个标识序列的值和调用状态。同步比对 `data/` 全部文件内容。停服前后复查。快照相同仅说明取样时内容一致。发布锁只协调遵守锁协议的部署任务，无法排除已经开始的事务随后提交、其他数据库会话写入或独立进程修改文件。重复取样也无法覆盖核查到旧版启动的整个时段，因此部署器不提供自动回退开关。
 - 演练跳过所有者和对象授权，不恢复系统角色，不能替代正式环境权限演练。迁移后尤其要验证旧版本不会重新暴露受限文章。详见 [PostgreSQL 16 备份](https://www.postgresql.org/docs/16/app-pgdump.html)和[恢复](https://www.postgresql.org/docs/16/app-pgrestore.html)的范围说明。
 
 ### 暂停和故障分流
@@ -121,11 +142,13 @@ systemctl show blog-deploy.service -p ActiveState -p SubState -p Result
 | --- | --- |
 | 无新提交、构建未结束或任务持锁 | 等待下一轮。若产物过期，在 GitHub 核实并重新运行可信工作流 |
 | 来源、摘要、工作流副本、迁移、服务或配置检查未通过 | 暂停并核对变动，检查 GitHub API 配额、凭据有效期、权限及日志。不要关闭校验或随意重写基线 |
-| `failed.json` | 已回退并阻止同一提交反复发布。优先通过新提交修复。确需重试原提交时，先查明原因、重新授权并在暂停状态下归档故障记录，再预检 |
-| `pending.json` | 可能中断或回滚失败。保留现场，核实磁盘及运行中的 JAR、备份、数据库结构、权限和服务状态。后续任务会被阻止。不得只删标志重试 |
+| `pending.json` | 阻止部署器执行预检、部署和重新登记。保留现场，核对两个版本、阶段、备份路径及初始数据摘要。阶段只表示最近记录的动作，须另查实际运行进程和磁盘文件。此标志不能阻止系统开机自启或他人直接启动 `blog.service`，勿盲目重启主机或删除标志 |
+| `failed.json` | 候选启动或验收失败且确认停服后额外记录故障提交。人工处理完中断记录后仍阻止同一提交重试。优先通过新提交修复。缺少此文件也不能推断候选未启动或可安全恢复 |
 
 ### 人工回退
 
-暂停定时器，确认服务已退出发布流程，再按既有顺序持有两把锁。选择对应备份，核对 `sha256.json`、备份 `current.json`、原 `home/ubuntu/blog/blog.jar` 摘要和生产数据库兼容性。若存在权限语义或结构差异，保持暂停并制定专门恢复方案。仅当兼容且获准时，在应用目录暂存校验通过的旧包，恢复 `ubuntu:ubuntu 0600`，停 `blog.service` 后同目录原子改名，再启动和复验。不要把备份目录直接覆盖到运行目录。
+1. 暂停定时器，确认部署器已退出，再按既有顺序持有两把发布锁。先核实当前服务是否仍然正常，尤其是停服超时或验收成功后写状态失败的情况。保留中断记录和全部新写入。
+2. 如需恢复旧版，由获授权的运维人员先隔离流量，停应用并暂停所有其他 PostgreSQL 和 `data/` 写入方，包括后台任务和独立脚本。核实在途事务已结束，确保从检查、换包到启动和验收的整个期间，只有指定的恢复操作和受控启动的应用可写。**无法持续排除其他写入或兼容性不明时，保持暂停，禁止启动旧版。**
+3. 核对备份 `sha256.json`、`current.json` 和旧包摘要。用当前数据核实结构、配置、权限、私密文章可见性及所有新增内容能否由旧版安全处理。需要时在隔离副本做验证，优先修复并发布向前兼容的版本。只有明确兼容且获准时，才暂存已校验的旧包，恢复 `ubuntu:ubuntu 0600`，同目录原子改名，启动并复验后再恢复流量和其他写入。禁止覆盖在线数据库和数据目录。
 
-确认应用、数据库和配置一致后，归档经过调查的中断记录，释放人工持锁，重新登记实际运行版本。若故障提交仍是 `main` 最新版本，保持禁用直至修复或确认阻断记录有效，以免再次部署。最后重跑预检并按授权恢复定时器。
+确认应用、数据库和配置一致后，归档经过调查的中断记录，释放人工持锁，重新登记实际运行版本。若故障提交仍是 `main` 最新版本，保持禁用直至修复。最后重跑预检并按授权恢复定时器。

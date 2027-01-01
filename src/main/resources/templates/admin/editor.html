@@ -15,7 +15,8 @@
   </div>
 </header>
 <main class="wrap studio">
-  <section class="panel sheet" th:attr="data-id=${article?.id},data-version=${article?.version},data-category=${article?.categoryId}">
+  <section class="panel sheet" th:attr="data-id=${article?.id},data-version=${article?.version},data-category=${article?.categoryId},
+             data-legacy-public=${article?.legacyPublic}">
     <div class="editor-category">
       <i data-icon="folder"></i>
       <select th:replace="~{admin/categories :: picker}"></select>

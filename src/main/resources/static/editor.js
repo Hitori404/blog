@@ -57,16 +57,17 @@ function lockSaving(locked) {
     save.disabled = publish.disabled = privacy.disabled = categoryPicker.disabled = addCategory.disabled = locked;
 }
 
-function displayPrivacy(isPrivate, hidden) {
+function displayPrivacy(isPrivate, hidden, legacyPublic = false) {
     privacy.checked = isPrivate;
     sheet.dataset.categoryHidden = String(hidden);
-    if (hidden) privacyHint.textContent = '分类未公开，仅管理员和原投稿作者可读。移出后仍为私密。';
+    if (legacyPublic) privacyHint.textContent = '分类未公开，旧快照仍向所有访客公开。更新发布、设为私密或更改归属后不再保留例外。';
+    else if (hidden) privacyHint.textContent = '分类未公开，仅管理员和原投稿作者可读。移出后仍为私密。';
     else if (isPrivate) privacyHint.textContent = '仅管理员和原投稿作者可读。';
     else privacyHint.textContent = live.hidden ? '发布后所有访客可读。' : '已向所有访客公开。';
     const label = isPrivate || hidden ? '私密发布' : '发布';
     publish.querySelector('span').textContent = live.hidden ? label : '更新发布';
 }
-displayPrivacy(privacy.defaultChecked, categoryHidden(categoryPicker.value));
+displayPrivacy(privacy.defaultChecked, categoryHidden(categoryPicker.value), sheet.dataset.legacyPublic === 'true');
 privacy.onchange = async () => {
     const privateArticle = privacy.checked;
     const hidden = sheet.dataset.categoryHidden === 'true';
@@ -85,7 +86,7 @@ privacy.onchange = async () => {
         // 可见性与正文独立保存，不能用服务器草稿覆盖本页尚未保存的编辑。
         version = result.version;
         sheet.dataset.version = version;
-        displayPrivacy(result.privateArticle, result.categoryHidden);
+        displayPrivacy(result.privateArticle, result.categoryHidden, result.legacyPublic);
         backup();
         toast('文章阅读范围已更新');
     } catch (error) {
@@ -216,7 +217,7 @@ function showSaved(article, submitted) {
     }
     live.href = '/articles/' + id;
     live.hidden = !article.published;
-    displayPrivacy(article.privateArticle, article.categoryHidden);
+    displayPrivacy(article.privateArticle, article.categoryHidden, article.legacyPublic);
     if (dirty) state.textContent = '尚未保存';
     else state.textContent = article.modified ? '有未发布修改' : (article.published ? '已发布' : '草稿已保存');
 }

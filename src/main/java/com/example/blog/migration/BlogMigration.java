@@ -34,7 +34,7 @@ public final class BlogMigration {
             }
             DataSource target = postgres();
             if ("init".equals(args[0])) {
-                Flyway.configure().dataSource(target).load().migrate();
+                Flyway.configure().group(true).dataSource(target).load().migrate();
                 log.info("PostgreSQL 结构初始化完成");
             } else {
                 run(args[0], Path.of(required("BLOG_MIGRATION_SOURCE")), target);

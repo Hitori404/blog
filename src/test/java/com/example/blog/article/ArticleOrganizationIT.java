@@ -73,7 +73,7 @@ class ArticleOrganizationIT {
         LocalDateTime created = LocalDateTime.of(2025, 2, 1, 10, 0);
         LocalDateTime published = created.plusDays(1);
         ArticleVO original = new ArticleVO(57, "旧库草稿", "私有摘要", "未公开正文", 3, created,
-                created.plusDays(2), published, true, true, null, false, false, false);
+                created.plusDays(2), published, true, true, null, false, false, false, false);
         PublishedArticleVO snapshot = new PublishedArticleVO(57, "发布标题", "公开摘要", "已发布正文", published);
         assertThat(articles.getArticle(57)).isEqualTo(original);
         assertThat(articles.getPublishedArticle(57)).isEqualTo(snapshot);
@@ -84,7 +84,7 @@ class ArticleOrganizationIT {
         new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(dataSource);
 
         assertThat(articles.getArticle(57)).isEqualTo(new ArticleVO(57, "旧库草稿", "私有摘要", "未公开正文", 3,
-                created, created.plusDays(2), published, true, true, folder.id(), true, false, false));
+                created, created.plusDays(2), published, true, true, folder.id(), true, false, false, false));
         assertThat(articles.getPublishedArticle(57)).isEqualTo(snapshot);
         assertThat(categories.listCategories()).contains(folder);
     }

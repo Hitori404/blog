@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
  * @param starred 是否已加星标
  * @param privateArticle 是否限制发布后的阅读范围
  * @param categoryHidden 分类或其任一上级是否未公开
+ * @param legacyPublic 是否仅旧快照保留公开访问
  */
 public record ArticleVO(
         long id,
@@ -34,5 +35,6 @@ public record ArticleVO(
         Long categoryId,
         boolean starred,
         boolean privateArticle,
-        boolean categoryHidden) {
+        boolean categoryHidden,
+        boolean legacyPublic) {
 }

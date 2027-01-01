@@ -1,5 +1,7 @@
 """事务测试。在临时目录实际验证锁、备份、预写、替换和日志状态，隔离所有外部接口。"""
+import configparser
 import io
+import json
 import os
 import subprocess
 import stat
@@ -9,7 +11,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from deploy import host, poll
+from deploy import github, host, poll
 from deploy.artifact import Pause, digest, sha256
 
 BASE = "a" * 40
@@ -122,6 +124,16 @@ class DeploymentTests(unittest.TestCase):
         self.github.head.assert_not_called()
         self.unchanged()
 
+    def test_timer_polls_hourly_without_jitter(self):
+        unit = configparser.ConfigParser()
+        unit.optionxform = str
+        unit.read(Path(__file__).resolve().parents[1] / "systemd/blog-deploy.timer")
+        timer = unit["Timer"]
+        self.assertEqual({k: v for k, v in timer.items() if k.startswith("On")},
+                         {"OnBootSec": "1h", "OnUnitInactiveSec": "1h"})
+        self.assertEqual(timer["AccuracySec"], "1s")
+        self.assertIn(timer.get("RandomizedDelaySec", "0"), ("0", "0s"))
+
     def test_missing_baseline_cannot_publish(self):
         self.current.unlink()
         with self.assertRaises(Pause):
@@ -199,6 +211,96 @@ class DeploymentTests(unittest.TestCase):
         with self.assertRaises(Pause):
             poll.execute(self.host, self.github)
         self.dump.assert_not_called()
+        self.unchanged()
+
+    def test_github_denial_pauses_before_stop_without_retry(self):
+        def response(status, body=None):
+            reply = Mock(status=status)
+            reply.getheader.return_value = None
+            reply.read.return_value = json.dumps(body).encode()
+            return reply
+
+        repo = dict(id=github.REPO_ID, full_name=github.REPO)
+        head = response(200, dict(ref="refs/heads/main", object=dict(type="commit", sha=HEAD)))
+        run = response(200, dict(workflow_runs=[dict(
+            repository=repo, head_repository=repo, path=github.WORKFLOW, head_branch="main",
+            event="push", head_sha=HEAD, status="completed", conclusion="success", id=11, run_attempt=1)]))
+        phases = (("initial head", [], 0), ("initial run", [head], 0),
+                  ("final run", [head, run], 1), ("final head", [head, run, run], 1))
+        for phase, prior, dumps in phases:
+            for status in (401, 403, 429):
+                with (self.subTest(phase=phase, status=status),
+                      patch("deploy.github.http.client.HTTPSConnection") as https):
+                    (self.host.state / "github-retry.json").unlink(missing_ok=True)
+                    self.dump.reset_mock()
+                    api = github.GitHub(None)
+                    api.headers = Mock(return_value={"Authorization": "Bearer synthetic-test"})
+                    api.review = Mock()
+                    api.download = Mock(side_effect=self.download)
+                    conn = https.return_value
+                    conn.getresponse.side_effect = prior + [response(status)]
+                    with self.assertRaises(Pause):
+                        poll.execute(self.host, api, apply=True)
+                    self.assertEqual(conn.request.call_count, len(prior) + 1)
+                    self.assertEqual(self.dump.call_count, dumps)
+                    self.assertEqual(poll.read_record(self.current), self.base)
+                    self.assertFalse(self.pending.exists())
+                    self.assertFalse((self.host.state / "failed.json").exists())
+                    self.assertFalse((self.host.state / "backups").exists())
+                    self.unchanged()
+
+    def test_github_cooldown_survives_polls_until_later_reset(self):
+        now = 1_800_000_000
+        retry = self.host.state / "github-retry.json"
+        headers = {"retry-after": "30", "x-ratelimit-remaining": "0", "x-ratelimit-reset": str(now + 7201)}
+        limited = Mock(status=429)
+        limited.getheader.side_effect = lambda name, default=None: headers.get(name.lower(), default)
+        success = Mock(status=200)
+        success.getheader.return_value = None
+        current = dict(ref="refs/heads/main", object=dict(type="commit", sha=BASE))
+        success.read.return_value = json.dumps(current).encode()
+        with (patch("time.time", return_value=now) as clock,
+              patch.object(github.GitHub, "headers", return_value={"Authorization": "Bearer synthetic-test"}),
+              patch("deploy.github.http.client.HTTPSConnection") as https):
+            conn = https.return_value
+            conn.getresponse.side_effect = [limited, success]
+            with self.assertRaises(Pause):
+                poll.execute(self.host, github.GitHub(None), apply=True)
+            self.assertTrue(retry.is_file())
+            for elapsed in (3600, 7200):
+                clock.return_value = now + elapsed
+                poll.execute(self.host, github.GitHub(None), apply=True)
+                conn.request.assert_called_once()
+                self.host.service.assert_not_called()
+            clock.return_value = now + 10800
+            poll.execute(self.host, github.GitHub(None), apply=True)
+            self.assertEqual(conn.request.call_count, 2)
+            self.assertFalse(retry.exists())
+            self.unchanged()
+
+    def test_retry_fallback_is_shared_with_check_and_cannot_shorten_server_wait(self):
+        state = self.host.state / "github-retry.json"
+        now = 1_800_000_000
+        self.github.head.side_effect = [github.RetryLater("限流", t) for t in (0, 0, now + 8000)]
+        with patch("time.time", return_value=now) as clock:
+            for i, (elapsed, until) in enumerate(((0, 60), (60, 180), (180, 8000)), 1):
+                clock.return_value = now + elapsed
+                with self.assertRaises(Pause):
+                    self.apply()
+                self.assertEqual(poll.read_record(state), {"until": now + until, "delay": 60 * 2 ** (i - 1)})
+                clock.return_value = now + until - 1
+                with self.assertRaisesRegex(Pause, "未执行预检"):
+                    poll.execute(self.host, self.github)
+                self.apply()
+                self.assertEqual(self.github.head.call_count, i)
+        self.dump.assert_not_called()
+        self.unchanged()
+
+    def test_invalid_cooldown_never_bypasses_backoff(self):
+        host.atomic_json(self.host.state / "github-retry.json", {"until": True, "delay": 60})
+        with self.assertRaises(Pause):
+            self.apply()
+        self.github.head.assert_not_called()
         self.unchanged()
 
     def test_newer_state_before_switch_never_overwritten(self):

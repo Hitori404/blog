@@ -1,10 +1,14 @@
 """所有网络请求由内存响应替代。归档只包含测试用的 ZIP 条目。"""
 import base64
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
+import os
 from pathlib import Path
+import stat
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile, ZipInfo
 
 from deploy import artifact as a
@@ -13,6 +17,14 @@ from deploy import github as gh
 SHA = "a" * 40
 BASE = "b" * 40
 REPO = {"id": a.REPO_ID, "full_name": a.REPO}
+
+
+def response(status, data=None, **headers):
+    reply = Mock(status=status)
+    reply.getheader.side_effect = headers.get
+    raw = data if isinstance(data, bytes) else json.dumps(data).encode()
+    reply.read.side_effect = io.BytesIO(raw).read
+    return reply
 
 
 def make_jar(path, version=6, changed=False, feature=b"unchanged"):
@@ -203,8 +215,124 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(a.Pause):
                 api.download(SHA, 42, 2, self.folder)
 
+    def test_complete_api_sequence_and_separate_storage_request(self):
+        api = gh.GitHub(None)
+        marker = "only-in-api-header"
+        api.headers = lambda: {"Authorization": "Bearer " + marker}
+        head = dict(ref="refs/heads/main", object=dict(type="commit", sha=SHA))
+        runs = dict(workflow_runs=[dict(repository=REPO, head_repository=REPO, path=a.WORKFLOW,
+                    head_branch="main", head_sha=SHA, event="push", conclusion="success",
+                    status="completed", id=42, run_attempt=2)])
+        diff = dict(status="ahead", merge_base_commit={"sha": BASE}, files=[])
+        workflow = dict(type="file", encoding="base64",
+                        content=base64.b64encode(Path(a.WORKFLOW).read_bytes()).decode())
+        detail = dict(id=7, name=f"blog-{SHA}-2", expired=False, digest=self.wrap(),
+                      size_in_bytes=self.archive.stat().st_size, workflow_run=dict(
+                          id=42, repository_id=a.REPO_ID, head_repository_id=a.REPO_ID, head_branch="main", head_sha=SHA))
+        listing = dict(total_count=1, artifacts=[detail])
+        storage = "example.blob.core.windows.net"
+        with patch("deploy.github.http.client.HTTPSConnection") as https:
+            conn = https.return_value
+            conn.getresponse.side_effect = [
+                *(response(200, x) for x in (head, runs, diff, workflow, listing, detail)),
+                response(302, Location=f"https://{storage}/archive?sig=fixture"),
+                response(200, self.archive.read_bytes()), response(200, runs), response(200, head)]
+            self.assertEqual(api.head(), SHA)
+            self.assertEqual(api.successful_run(SHA), (42, 2))
+            api.review(BASE, SHA)
+            self.assertEqual(api.download(SHA, 42, 2, self.folder)["commit"], SHA)
+            self.assertEqual(api.successful_run(SHA), (42, 2))
+            self.assertEqual(api.head(), SHA)
+            self.assertEqual([c.args[0] for c in https.call_args_list],
+                             [gh.API_HOST] * 7 + [storage] + [gh.API_HOST] * 2)
+            for index, call in enumerate(conn.request.call_args_list):
+                method, path = call.args
+                self.assertEqual(method, "GET")
+                self.assertNotIn(marker, path)
+                if index == 7:
+                    self.assertEqual(set(call.kwargs["headers"]), {"User-Agent"})
+                else:
+                    self.assertTrue(path.startswith(gh.ROOT + "/"))
+                    self.assertEqual(call.kwargs["headers"].get("Authorization"), "Bearer " + marker)
+        for item in self.folder.rglob("*"):
+            if item.is_file():
+                self.assertNotIn(marker.encode(), item.read_bytes())
+                self.assertNotIn(b"sig=fixture", item.read_bytes())
+
 
 class SourceTests(unittest.TestCase):
+    def test_missing_or_invalid_credential_never_uses_anonymous_access(self):
+        api = gh.GitHub(Path("not-a-real-file"))
+        with (patch("deploy.github.http.client.HTTPSConnection") as https,
+              patch("deploy.github.os.open", side_effect=FileNotFoundError()) as opened,
+              self.assertRaises(a.Pause)):
+            api.head()
+        self.assertTrue(opened.call_args.args[1] & os.O_NOFOLLOW)
+        https.assert_not_called()
+        for uid, mode, raw, valid in [(0, 0o400, b"fixture\n", True), (0, 0o600, b"fixture", True),
+                                      (0, 0o640, b"fixture", False), (1, 0o600, b"fixture", False),
+                                      (0, 0o600, b"a\r\nb", False), (0, 0o600, b"", False)]:
+            attr = Mock(st_uid=uid, st_mode=stat.S_IFREG | mode, st_size=len(raw))
+            with (self.subTest(uid=uid, mode=mode, valid=valid),
+                  patch("deploy.github.os.open", return_value=123),
+                  patch("deploy.github.os.fdopen") as stream,
+                  patch("deploy.github.os.fstat", return_value=attr)):
+                stream.return_value.__enter__.return_value.read.return_value = raw
+                if valid:
+                    self.assertEqual(api.headers()["Authorization"], "Bearer fixture")
+                else:
+                    with self.assertRaises(a.Pause):
+                        api.headers()
+
+    def test_auth_only_for_approved_api_routes(self):
+        headers = {"Authorization": "Bearer fixture"}
+        path = gh.ROOT + "/git/ref/heads/main"
+        with patch("deploy.github.http.client.HTTPSConnection") as https:
+            for host, url, fields in [("example.blob.core.windows.net", "/download", headers),
+                                      ("api.github.com.example", path, headers),
+                                      (gh.API_HOST, "/repos/other/blog/git/ref/heads/main", headers),
+                                      (gh.API_HOST, gh.ROOT + "/contents/../other", headers),
+                                      (gh.API_HOST, path, {})]:
+                with self.subTest(host=host, path=url), self.assertRaises(a.Pause):
+                    gh.request(host, url, fields, 1024)
+            https.assert_not_called()
+
+    def test_no_redirect_chains_or_authenticated_response_saved_or_logged(self):
+        marker = "only-in-api-header"
+        headers = {"Authorization": "Bearer " + marker}
+        signed = "https://test.blob.core.windows.net/download?sig=example"
+        with (tempfile.TemporaryDirectory() as tmp, patch("deploy.github.http.client.HTTPSConnection") as https,
+              io.StringIO() as log, redirect_stdout(log), redirect_stderr(log)):
+            jar = Path(tmp) / "archive.zip"
+            zip_path = gh.ROOT + "/actions/artifacts/123/zip"
+            cases = [(gh.API_HOST, gh.ROOT + "/git/ref/heads/main", headers, None, response(302, Location=signed)),
+                     (gh.API_HOST, zip_path, headers, jar, response(200, marker.encode())),
+                     (gh.API_HOST, zip_path, headers, jar, response(302, Location=signed + "&x=" + marker)),
+                     (gh.API_HOST, zip_path, headers, jar, response(403, marker.encode())),
+                     ("test.blob.core.windows.net", "/download?sig=example", {}, jar, response(302, Location=signed)),
+                     ("test.blob.core.windows.net", "/download?sig=example", {}, jar, OSError(signed))]
+            for i, (host, path, fields, dest, reply) in enumerate(cases, 1):
+                https.return_value.getresponse.side_effect = [reply]
+                with self.assertRaises(a.Pause) as error:
+                    gh.request(host, path, fields, 1024, dest)
+                self.assertEqual(https.call_count, i)
+                self.assertFalse(jar.exists())
+                self.assertNotIn(marker, str(error.exception) + log.getvalue())
+                self.assertNotIn("sig=example", str(error.exception) + log.getvalue())
+
+    def test_rate_limit_waits_for_later_deadline_or_fallback(self):
+        with patch("time.time", return_value=1000.25):
+            for status, fields, expected in [
+                (429, {"Retry-After": "4000", "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1200"}, 5001),
+                (403, {"Retry-After": "Thu, 01 Jan 1970 00:30:00 GMT"}, 1800),
+                (200, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1440"}, 1440),
+                (429, {"Retry-After": "invalid", "X-RateLimit-Reset": "invalid"}, 0),
+                (503, {"Retry-After": "150"}, 1151),
+            ]:
+                with self.subTest(status=status), self.assertRaises(gh.RetryLater) as error:
+                    gh.check_limit(response(status, **fields))
+                self.assertEqual(error.exception.retry_at, expected)
+
     def test_head_must_be_a_commit_on_main(self):
         api = gh.GitHub(None)
         branch = {"ref": "refs/heads/main", "object": {"type": "commit", "sha": SHA}}
@@ -253,6 +381,9 @@ class SourceTests(unittest.TestCase):
 
     def test_redirect_restrictions(self):
         for value in ("http://a.blob.core.windows.net/x", "https://bad.example/x",
-                      "https://a.blob.core.windows.net.invalid/x", "https://a.githubuserContent.com:999/x"):
+                      "https://a.blob.core.windows.net.invalid/x", "https://a.githubuserContent.com:999/x",
+                      "https://user@a.githubusercontent.com/x", "https://a.githubusercontent.com/x#fragment",
+                      "https://a.githubusercontent.com//api.github.com", "https://api.github.com/x",
+                      "https://a.githubusercontent.com:invalid/x", "https://a.githubusercontent.com/\r\nx"):
             with self.assertRaises(a.Pause):
                 gh.storage_url(value)

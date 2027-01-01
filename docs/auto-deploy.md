@@ -87,7 +87,18 @@ sudo systemd-analyze verify /etc/systemd/system/blog-deploy.service /etc/systemd
 sudo systemctl daemon-reload
 ```
 
-由凭据管理员通过受保护的渠道将只限 `QXR0/blog` 的 GitHub Actions 只读授权放在 `/etc/blog-deploy/github-read`，单行，`root:root`、`0600`。工作流无需该凭据。单元通过 `LoadCredential` 读取，手工预检使用本机受限文件。只向 GitHub API 的 `/actions/` 路径发送授权头。分支、差异和工作流内容使用无授权的公开 API，不将授权头转发给产物存储服务。不要将凭据放入 Git、命令行、日志、聊天或应用环境文件。不要打印 GitHub 签名下载地址。
+#### 部署器的最小只读权限
+
+获准后由凭据管理员选择有期限的 GitHub fine-grained PAT，资源所有者为 `QXR0`，仅选择 `QXR0/blog`。保留默认的 Metadata 只读权限，仅增加下面两项仓库读取权限。已按旧版只授予 Actions 读取权限的安装，升级前须重新核实授权。无需写权限、Workflows 权限或工作站的登录令牌。
+
+| 权限 | 认证 GET 请求 | 完整一轮 |
+| --- | --- | ---: |
+| Contents · Read-only | [main 引用](https://docs.github.com/en/rest/git/refs#get-a-reference)两次、[提交差异](https://docs.github.com/en/rest/commits/commits#compare-two-commits)、[工作流源文件](https://docs.github.com/en/rest/repos/contents#get-repository-content) | 4 |
+| Actions · Read-only | [工作流运行](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow)两次、[产物列表、详情和 ZIP 下载入口](https://docs.github.com/en/rest/actions/artifacts#download-an-artifact)各一次 | 5 |
+
+通过受保护的渠道将单行授权交给 `/etc/blog-deploy/github-read`，父目录 `0700`，文件 `root:root`、`0600`，安排到期前轮换。定时单元通过 `LoadCredential` 读取，手工预检读取本机受限文件。凭据缺失、无效或请求失败会停止本轮，绝不降级为匿名访问。不要把令牌放入 Git、CI、命令行、聊天、日志、应用环境或产物。
+
+部署器仅向 `https://api.github.com/repos/QXR0/blog/` 下上述固定路径发送授权头。仅 ZIP 入口接收一次 302，随后新建独立 HTTPS 连接，访问 `*.blob.core.windows.net` 或 `*.githubusercontent.com` 的签名地址，不带认证信息。禁止二次跳转、输出签名地址及响应正文。只有存储连接可写下载文件，校验规则不变。
 
 ### 3. 登记基线并预检
 
@@ -103,7 +114,7 @@ sudo /usr/bin/python3 -E -s -B -m deploy.poll --check
 
 ### 4. 启用和观察
 
-启用标志与定时器都需要授权。启动定时器后第一次轮询可能立即发生。常规间隔约三分钟，另有少量随机延迟。定时任务先取得 root 独占状态目录中的 `.deploy.lock`，再取两把既有人工发布锁。即使外部锁文件被替换，其他自动任务也不能同时切换。
+启用标志与定时器都需要授权。[定时器](../deploy/systemd/blog-deploy.timer) 在开机一小时后首次触发（`OnBootSec=1h`）。根据 [systemd.timer 的时间规则](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)，机器已运行超过一小时时，启用可能立即触发。此后每次部署服务结束约一小时后再轮询（`OnUnitInactiveSec=1h`），调度精度为一秒，无随机延迟。两次启动之间还包含上一轮执行耗时。定时任务先取得 root 独占状态目录中的 `.deploy.lock`，再取两把既有人工发布锁。即使外部锁文件被替换，其他自动任务也不能同时切换。
 
 ```sh
 sudo install -o root -g root -m 0600 /dev/null /etc/blog-deploy/enabled
@@ -114,6 +125,21 @@ sudo journalctl -u blog-deploy.service -n 60 --no-pager
 ```
 
 定时服务是 `oneshot`，成功退出后可显示 `inactive`。核对 `current.json` 中的提交和 JAR 摘要与预期一致，再确认 `blog.service` 运行正常。监控部署失败、反复暂停、备份磁盘不足、凭据过期和遗留 `pending.json`。切换使用单实例停启，存在短暂中断。
+
+#### 请求预算与退避
+
+| 状态 | 每轮 GitHub API 调用 | 按每天 24 轮相同状态估算 |
+| --- | ---: | ---: |
+| 持锁冲突、存在中断记录、仍在退避 | 0 | 0 |
+| main 未变或命中故障提交 | 1 | 24 |
+| 有更新，构建尚未成功 | 2 | 48 |
+| 完整候选预检或发布，含最后复核 | 9 | 216 |
+
+表内只计 GitHub REST API。每次完整下载另有一次存储 GET。实际频率还取决于每轮耗时，提前中止只计已发出的请求。GitHub [主配额](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)对匿名请求通常为每个出口 IP 每小时 60 次，使用个人令牌通常为每个用户每小时 5,000 次。同一用户的其他工具和手工预检也消耗配额，仍可能触发次级限流。
+
+所有 GitHub 和存储请求均在停服前完成。401、403、429、配额归零或带 `Retry-After` 的错误响应都会暂停本轮。检查授权是否过期、被撤销或缺少权限，403 也可能表示限流。按 [GitHub 退避建议](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#handle-rate-limit-errors-appropriately)，部署器取 `Retry-After`、配额耗尽时的 `X-RateLimit-Reset` 和本地等待时间中最晚的期限。本地从 60 秒开始，连续失败翻倍，最长一小时。服务器要求更长等待时始终遵守。
+
+退避在部署锁内记录到 `/var/lib/blog-deploy/github-retry.json`，仅含 UTC 秒数 `until` 和本地退避秒数 `delay`。等待期间每次定时触发立即跳过，手动 `--check` 返回非零，均不访问 GitHub 或执行备份、停服。退避不会加快每小时一次的自动轮询。到期后的下一次触发才重新检查最新 main，正常完成一轮后清除记录。记录损坏时保持暂停，先核实系统时钟和限流状态，不要删除记录强制重试。
 
 ## 备份、验收与恢复
 

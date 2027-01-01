@@ -2,10 +2,9 @@
 Description=Check Bocchi main for successful builds
 
 [Timer]
-OnBootSec=3min
-OnUnitInactiveSec=3min
-RandomizedDelaySec=15s
-AccuracySec=10s
+OnBootSec=1h
+OnUnitInactiveSec=1h
+AccuracySec=1s
 Unit=blog-deploy.service
 
 [Install]

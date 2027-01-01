@@ -2,14 +2,16 @@
 import argparse
 from contextlib import ExitStack
 import json
+import math
 import os
 from pathlib import Path
 import signal
 import sys
 import tempfile
+import time
 
 from .artifact import DIGEST, SHA, Pause, compatible, inspect_jar, require, sha256
-from .github import GitHub
+from .github import GitHub, RetryLater
 from .host import DeploymentBusy, Host, STATE, atomic_json, sync_dir
 
 INSTALL = Path("/usr/local/lib/bocchi")
@@ -158,6 +160,36 @@ def poll(host, github, apply=False):
         switch(host, current, info, updated, candidate, backup, snapshot, new_file)
 
 
+def poll_with_backoff(host, github, apply):
+    """在部署锁内跨进程退避。只保存 UTC 秒和本地退避时长，不持锁等待。"""
+    path = host.state / "github-retry.json"
+    previous = 0
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        saved = read_record(path)
+        until, previous = saved.get("until"), saved.get("delay")
+        require(type(until) is int and until > 0 and type(previous) is int and 60 <= previous <= 3600,
+                "GitHub 退避记录异常，暂停轮询")
+        if time.time() < until:
+            require(apply, "GitHub 退避中，未执行预检")
+            print("GitHub 退避中，跳过本轮")
+            return
+    try:
+        poll(host, github, apply)
+    except RetryLater as exc:
+        # 上限只限制本地指数退避，绝不缩短 GitHub 指定的等待时间。
+        delay = min(previous * 2, 3600) if previous else 60
+        until = max(exc.retry_at, math.ceil(time.time()) + delay)
+        atomic_json(path, dict(until=until, delay=delay))
+        raise
+    if previous:
+        path.unlink()
+        sync_dir(host.state)
+
+
 def execute(host, github, *, apply=False, baseline=None):
     with host.lock():
         pending = host.state / "pending.json"
@@ -172,7 +204,7 @@ def execute(host, github, *, apply=False, baseline=None):
             record_current(host, *baseline)
         else:
             require(not apply or host.enabled(), "自动部署未启用")
-            poll(host, github, apply)
+            poll_with_backoff(host, github, apply)
 
 
 def main():

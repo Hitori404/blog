@@ -78,6 +78,14 @@ class PublicChecksTest(unittest.TestCase):
         self.get.assert_any_call("/articles/15")
         self.assertNotIn(call("/articles/70"), self.get.call_args_list)
 
+    def test_v8_uses_public_view_and_still_rejects_unknown_rules(self):
+        with patch.object(host, "query", return_value=[15]) as query:
+            self.assertEqual(host.public_ids({"migrations": [{"version": 8}]}), [15])
+            self.assertIn("public.public_article", query.call_args.args[0])
+            with self.assertRaises(Pause):
+                host.public_ids({"migrations": [{"version": 9}]})
+            query.assert_called_once()
+
     def test_empty_site(self):
         self.responses["/sitemap.xml"] = sitemap([])
         health.public_checks([])

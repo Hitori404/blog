@@ -58,8 +58,8 @@ def schema(info):
 
 def public_ids(info):
     version = info["migrations"][-1]["version"]
-    require(version in (6, 7), "未知公开文章规则")
-    table = "public.public_article" if version == 7 else "public.published_article"
+    require(version in (6, 7, 8), "未知公开文章规则")
+    table = "public.public_article" if version in (7, 8) else "public.published_article"
     ids = query(f"SELECT coalesce(json_agg(article_id), '[]') FROM {table}")
     require(isinstance(ids, list) and all(type(i) is int and i > 0 for i in ids)
             and len(ids) <= 49998, "公开文章集合异常或需支持站点地图分片")

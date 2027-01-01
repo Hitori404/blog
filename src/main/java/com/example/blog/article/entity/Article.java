@@ -49,6 +49,10 @@ public class Article {
     @TableField(exist = false)
     private boolean categoryHidden;
 
+    /** 仅迁移前的旧快照可继续公开，不能用于新发布。 */
+    @TableField(exist = false)
+    private boolean legacyPublic;
+
     /** 快照的发布时间，未发布时为 null。 */
     @TableField(exist = false)
     private LocalDateTime publishedAt;

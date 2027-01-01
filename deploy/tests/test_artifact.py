@@ -158,24 +158,44 @@ class ReleaseTests(unittest.TestCase):
         sql = Path("src/main/resources/db/migration/V6__submission_category.sql")
         self.assertEqual(a.migration(sql.name, sql.read_bytes())["checksum"], 1122572829)
 
-    def test_repository_v6_v7_manifests(self):
+    def test_repository_v6_v7_v8_manifests(self):
         directory = Path("src/main/resources/db/migration")
-        versions = [next(directory.glob(f"V{v}__*.sql")) for v in range(1, 8)]
-        checksums = [-2013314123, -862847747, -1740577680, -57825389, -217000817, 1122572829, 1496316755]
+        versions = [next(directory.glob(f"V{v}__*.sql")) for v in range(1, 9)]
+        checksums = [-2013314123, -862847747, -1740577680, -57825389, -217000817, 1122572829, 1496316755, 2097440538]
         history = [[i, str(i), "SQL", path.name, checksums[i - 1], True]
                    for i, path in enumerate(versions, 1)]
         info = {}
-        for v in (6, 7):
+        for v in (6, 7, 8):
             make_jar(self.jar, version=0)
             with ZipFile(self.jar, "a") as jar:
                 for file in versions[:v]:
                     jar.write(file, a.SQL + file.name)
+            if v == 8:
+                with self.assertRaises(a.Pause):
+                    a.inspect_jar(self.jar)
+                with ZipFile(self.jar, "a") as jar:
+                    jar.write(directory / "beforeEachMigrate.sql", a.PUBLICATION_CALLBACK)
             info[v] = a.inspect_jar(self.jar)
             a.check_history(info[v], history[:v])
         with self.assertRaises(a.Pause):
             a.compatible(info[6], info[7])
         with self.assertRaises(a.Pause):
             a.check_history(info[7], history[:6])
+        with self.assertRaises(a.Pause):
+            a.compatible(info[7], info[8])
+        make_jar(self.jar, version=0)
+        with ZipFile(self.jar, "a") as jar:
+            for file in versions:
+                jar.write(file, a.SQL + file.name)
+            jar.writestr(a.PUBLICATION_CALLBACK, "-- changed")
+        changed = a.inspect_jar(self.jar)
+        self.assertEqual(changed["migrations"], info[8]["migrations"])
+        with self.assertRaises(a.Pause):
+            a.compatible(info[8], changed)
+        with ZipFile(self.jar, "a") as jar:
+            jar.writestr(a.SQL + "afterMigrate.sql", "-- unapproved")
+        with self.assertRaises(a.Pause):
+            a.inspect_jar(self.jar)
 
     def test_disagreeing_artifact_sources_stop_before_download(self):
         api = gh.GitHub(None)

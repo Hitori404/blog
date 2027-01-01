@@ -18,6 +18,7 @@ SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 CLASSES = "BOOT-INF/classes/"
 SQL = CLASSES + "db/migration/"
+PUBLICATION_CALLBACK = SQL + "beforeEachMigrate.sql"
 
 
 class Pause(Exception):
@@ -78,7 +79,9 @@ def inspect_jar(path):
             name = entry.filename
             if entry.is_dir():
                 continue
-            if name.startswith(SQL):
+            if name == PUBLICATION_CALLBACK:
+                policy[name] = digest(jar.read(entry))
+            elif name.startswith(SQL):
                 versions.append(migration(name[len(SQL):], jar.read(entry)))
             elif name.startswith(("BOOT-INF/lib/flyway-", CLASSES + "application",
                                   CLASSES + "com/example/blog/config/",
@@ -87,6 +90,8 @@ def inspect_jar(path):
         versions.sort(key=lambda row: row["version"])
         require(versions and [m["version"] for m in versions] == list(range(1, len(versions) + 1)),
                 "迁移不连续或版本重复")
+        # 回调不写 Flyway 历史，仍须校验存在性并用 policy 阻止自动替换。
+        require((len(versions) >= 8) == (PUBLICATION_CALLBACK in policy), "V8 公开清单回调与版本不匹配")
         return {"migrations": versions, "policy": policy}
 
 

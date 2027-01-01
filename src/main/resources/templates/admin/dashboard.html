@@ -93,6 +93,7 @@
         <div class="metadata">
           <span th:if="${post.privateArticle}" class="private-label">私密</span>
           <span th:if="${post.categoryHidden}" class="private-label">分类未公开</span>
+          <span th:if="${post.legacyPublic}" class="badge">旧快照公开，更新发布后受限</span>
           <span class="badge" th:classappend="${post.modified ? 'modified' : (post.published ? 'success' : 'draft')}"
                 th:text="${post.modified ? '有未发布修改' : (post.published ? '已发布' : '草稿')}"></span>
           <button class="folder-link"><i data-icon="folder"></i><span>未分类</span></button>
@@ -107,7 +108,7 @@
           <div>
             <a th:if="${post.published}" th:href="@{/articles/{id}(id=${post.id})}">
               <i data-icon="eye"></i>
-              <span th:text="${post.privateArticle or post.categoryHidden ? '查看私密版本' : '查看公开版本'}"></span>
+              <span th:text="${post.privateArticle or (post.categoryHidden and !post.legacyPublic) ? '查看私密版本' : '查看公开版本'}"></span>
             </a>
             <button data-action="privacy">
               <i th:attr="data-icon=${post.privateArticle ? 'unlock' : 'lock'}"></i>

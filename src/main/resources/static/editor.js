@@ -1,6 +1,7 @@
 import {createRecovery} from './recovery.js';
 import {showVersions} from './versions.js';
 import {prepareCodeBlocks} from './highlight.js';
+import {applyReply, setupChat, showMarkdown} from './assistant.js';
 
 const select = selector => document.querySelector(selector);
 const fields = ['title', 'summary', 'content'].map(id => select('#' + id));
@@ -29,6 +30,7 @@ let autoPaused = false;
 let edits = 0;
 let firstEdit = 0;
 let generating = false;
+let refreshChat;
 let previewTimer;
 let revision = 0;
 
@@ -158,6 +160,7 @@ function changed() {
     scheduleSave();
     refreshCount();
     schedulePreview();
+    refreshChat?.();
 }
 
 fields.forEach(field => {
@@ -319,16 +322,72 @@ content.addEventListener('input', syncSelection);
 selectionButton.onmousedown = event => event.preventDefault();
 
 const suggestion = select('#suggestion');
+const assistant = select('.assistant');
+const assistantDialog = select('#assistant-dialog');
+const expandAssistant = select('#expand-assistant');
+const chat = select('#chat');
+const newChat = select('#new-chat');
+const polishView = select('#polish-view');
 const answer = select('#answer');
 const accept = select('#accept');
 const ignore = select('#ignore');
 const aiTitle = select('#aiTitle');
 let pending;
+
+// 放大时移动同一个面板，保留问答、输入、待采纳建议和进行中的请求。
+function displayAssistant(expanded) {
+    const scroll = select('#chat-feed');
+    const offset = scroll.scrollTop;
+    const answerOffset = answer.scrollTop;
+    const label = expanded ? '收起写作助手' : '放大写作助手';
+    expandAssistant.title = label;
+    expandAssistant.setAttribute('aria-label', label);
+    if (expanded) {
+        assistantDialog.append(assistant, select('#toast'));
+        assistantDialog.showModal();
+    } else {
+        select('.studio').append(assistant);
+        document.body.append(select('#toast'));
+    }
+    scroll.scrollTop = offset;
+    answer.scrollTop = answerOffset;
+    if (expanded || !sheet.contains(document.activeElement)) expandAssistant.focus({preventScroll: true});
+}
+expandAssistant.onclick = () => assistantDialog.open ? assistantDialog.close() : displayAssistant(true);
+assistantDialog.onclose = () => displayAssistant(false);
+
 ignore.onclick = () => {
     suggestion.hidden = true;
+    chat.hidden = newChat.hidden = false;
     answer.replaceChildren();
+    polishView.replaceChildren();
     pending = null;
 };
+
+function setGenerating(busy) {
+    generating = busy;
+    aiButtons.forEach(button => button.disabled = busy);
+    newChat.disabled = busy;
+    syncSelection();
+}
+
+function writeContent(text, range) {
+    if (saving) return toast('正在保存，请稍后再试');
+    try {
+        content.value = applyReply(content.value, text, content.maxLength, range);
+    } catch (error) {
+        return toast(error.message);
+    }
+    if (panes.dataset.mode === 'preview') select('[data-view=edit]').click();
+    if (assistantDialog.open) assistantDialog.close();
+    const cursor = range.start + text.replace(/\r\n?/g, '\n').length;
+    content.setSelectionRange(cursor, cursor);
+    content.focus();
+    changed();
+    toast('已更新正文');
+    return true;
+}
+refreshChat = setupChat({content, readDraft, setGenerating, writeContent});
 
 async function suggest(action) {
     if (generating) return;
@@ -341,12 +400,13 @@ async function suggest(action) {
     if (source.length > 32000) return toast('单次最多处理 32000 个字符，请选中较短的段落');
     const target = action === 'titles' ? titleField : action === 'summary' ? summary : content;
     const previous = target.value;
-    generating = true;
-    aiButtons.forEach(button => button.disabled = true);
+    setGenerating(true);
+    chat.hidden = newChat.hidden = true;
     suggestion.hidden = false;
     ignore.hidden = accept.hidden = true;
     aiTitle.textContent = 'Codex 正在生成…';
     answer.replaceChildren();
+    polishView.replaceChildren();
     try {
         const result = await api('codex/' + (local ? 'polish' : action), {content: source});
         aiTitle.textContent = action === 'titles' ? '选择一个标题' : '修改建议';
@@ -363,6 +423,9 @@ async function suggest(action) {
                 };
                 answer.append(option);
             });
+        } else if (target === content) {
+            aiTitle.textContent = local ? '选段润色与排版' : '全文润色与排版';
+            showMarkdown(answer, result, polishView);
         } else {
             answer.textContent = result;
         }
@@ -371,22 +434,25 @@ async function suggest(action) {
         aiTitle.textContent = '未能生成建议';
         answer.textContent = error.message;
     } finally {
-        generating = false;
+        setGenerating(false);
         ignore.hidden = false;
-        aiButtons.forEach(button => button.disabled = false);
-        syncSelection();
     }
 }
 aiButtons.forEach(button => button.onclick = () => suggest(button.dataset.ai));
 accept.onclick = () => {
-    if (saving || !pending) return;
+    if (!pending) return;
     const {target, previous, start, end, text} = pending;
+    if (target === content) {
+        if (writeContent(text, {original: previous, start, end})) ignore.click();
+        return;
+    }
+    if (saving) return toast('正在保存，请稍后再试');
     if (target.value !== previous) return toast('原文已修改，为避免覆盖请重新生成');
-    const value = target === content ? previous.slice(0, start) + text + previous.slice(end) : text;
-    if (value.length > target.maxLength) return toast('建议内容超出字数限制，请缩短后再试');
-    target.value = value;
+    if (text.length > target.maxLength) return toast('建议内容超出字数限制，请缩短后再试');
+    target.value = text;
     changed();
     ignore.click();
+    if (assistantDialog.open) assistantDialog.close();
     target.focus();
     toast('建议已采纳，尚未保存');
 };

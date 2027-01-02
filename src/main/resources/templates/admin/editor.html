@@ -55,22 +55,56 @@
     </div>
     <div class="between"><small id="count"></small><small>自动保存草稿 · Ctrl + S 保存</small></div>
   </section>
-  <aside class="panel assistant">
-    <h3><i data-icon="magic"></i>Codex 写作助手</h3>
+  <aside class="panel assistant" aria-labelledby="assistant-title">
+    <div class="between">
+      <h3 id="assistant-title"><i data-icon="magic"></i>Codex 写作助手</h3>
+      <div class="actions">
+        <button id="new-chat" class="text-link" title="清空本页问答，开始新对话"><i data-icon="plus"></i>新对话</button>
+        <button id="expand-assistant" class="round" aria-label="放大写作助手" title="放大写作助手" aria-controls="assistant-dialog">
+          <i data-icon="full"></i><i data-icon="shrink"></i>
+        </button>
+      </div>
+    </div>
     <div class="toolset">
       <button data-ai="titles">生成标题</button>
       <button data-ai="summary">生成摘要</button>
       <button data-ai="polish">润色全文</button>
       <button data-ai="selection" disabled>润色选段</button>
     </div>
-    <p class="hint">点击时会将正文或选段发送给 Codex。只有采纳后才会修改编辑区。</p>
+    <small class="ai-hint">润色包含 Markdown 排版，采纳后才会修改草稿。</small>
+    <div id="chat">
+      <div id="chat-feed" tabindex="0" aria-label="与 Codex 的对话">
+        <div id="chat-examples">
+          <small>试着问 Codex</small>
+          <button>文中的 API 还缺哪些常用参数？<i data-icon="next"></i></button>
+          <button>把参数整理成 Markdown 表格<i data-icon="next"></i></button>
+          <button>帮我补一个完整的请求示例<i data-icon="next"></i></button>
+        </div>
+        <div id="chat-log" role="log" aria-label="问答记录"></div>
+        <p id="chat-status" role="status"></p>
+      </div>
+      <form id="chat-form" autocomplete="off">
+        <textarea id="question" rows="3" maxlength="2000" aria-label="向 Codex 提问或提出写作要求"
+                  placeholder="结合文章提问，或告诉我怎么改…" aria-describedby="chat-hint"></textarea>
+        <div class="chat-controls">
+          <select id="chat-scope" aria-label="发送给 Codex 的文章范围">
+            <option value="article">全文</option>
+            <option value="selection">仅选段</option>
+          </select>
+          <span class="search-ready" title="搜索词可能发送给外部搜索服务，请勿输入密钥等敏感信息"><i data-icon="search"></i>联网搜索已开启</span>
+          <button class="btn" id="chat-send" disabled title="Enter 发送，Shift + Enter 换行"><i data-icon="send"></i>发送</button>
+        </div>
+      </form>
+      <small class="ai-hint" id="chat-hint"></small>
+    </div>
     <div id="suggestion" aria-live="polite" hidden>
-      <b id="aiTitle"></b>
+      <div class="between"><b id="aiTitle"></b><span id="polish-view" class="reply-actions"></span></div>
       <div id="answer"></div>
       <div class="actions"><button id="ignore" class="text-link">忽略</button><button id="accept" class="btn">采纳</button></div>
     </div>
   </aside>
 </main>
+<dialog id="assistant-dialog" aria-labelledby="assistant-title"></dialog>
 <dialog th:replace="~{admin/categories :: form}"></dialog>
 <dialog id="recover-dialog" aria-labelledby="recover-label">
   <h3 id="recover-label">发现未保存的本地草稿</h3>

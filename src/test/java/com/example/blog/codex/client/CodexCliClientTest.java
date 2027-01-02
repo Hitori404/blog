@@ -42,7 +42,9 @@ class CodexCliClientTest {
             assertThat(builder.command()).doesNotContain(content, "--trust")
                     .containsSubsequence("exec", "--sandbox", "read-only", "--ignore-user-config")
                     .contains("--ephemeral", "--no-subagents", "approval_policy=never")
-                    .containsSequence("--web-search", "disabled")
+                    .containsSequence("--web-search", "live")
+                    .containsSequence("--disable", "browser_use")
+                    .containsSequence("--disable", "plugins")
                     .containsSequence("--disable", "shell_tool");
             assertThat(builder.environment()).doesNotContainKeys("BLOG_ADMIN_PASSWORD", "OPENAI_API_KEY");
             work.set(builder.directory().toPath());

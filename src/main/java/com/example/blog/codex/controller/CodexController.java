@@ -1,5 +1,6 @@
 package com.example.blog.codex.controller;
 
+import com.example.blog.codex.dto.CodexChatDTO;
 import com.example.blog.codex.dto.CodexRequestDTO;
 import com.example.blog.codex.service.CodexService;
 import com.example.blog.common.result.Result;
@@ -19,6 +20,12 @@ import java.util.List;
 public class CodexController {
 
     private final CodexService codexService;
+
+    /** 根据本轮问题与可选的原稿、历史返回 Markdown 回复，校验或生成失败时由统一异常处理器响应。 */
+    @PostMapping("/chat")
+    public Result<String> chat(@Valid @RequestBody CodexChatDTO request) {
+        return Result.success(codexService.chat(request));
+    }
 
     /** 根据非空正文返回三个候选标题，调用失败时由统一异常处理器响应。 */
     @PostMapping("/titles")

@@ -68,7 +68,7 @@ public class CodexCliClient {
         // 只读模式仍可能读取本地文件。额外禁用命令、插件、浏览器和记忆，避免继承博客配置及凭据。
         ProcessBuilder builder = new ProcessBuilder(resolveExecutable(), "--no-daemon", "exec",
                 "--sandbox", "read-only", "--ignore-user-config", "--skip-git-repo-check", "--ephemeral",
-                "--no-subagents", "--no-read-memories", "--web-search", "disabled", "--disable", "shell_tool",
+                "--no-subagents", "--no-read-memories", "--web-search", "live", "--disable", "shell_tool",
                 "--disable", "shell_snapshot", "--disable", "apps", "--disable", "plugins", "--disable", "hooks",
                 "--disable", "computer_use", "--disable", "browser_use", "--disable", "view_image",
                 "--disable", "image_generation", "--disable", "code_mode_host", "--disable", "multi_agent_v2",

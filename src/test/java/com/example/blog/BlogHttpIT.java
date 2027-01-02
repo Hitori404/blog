@@ -5,6 +5,7 @@ import com.example.blog.article.dto.ArticleUpdateDTO;
 import com.example.blog.article.dto.ArticleVersionDTO;
 import com.example.blog.article.dto.PreviewDTO;
 import com.example.blog.article.vo.ArticleVO;
+import com.example.blog.codex.dto.CodexChatDTO;
 import com.example.blog.codex.dto.CodexRequestDTO;
 import com.example.blog.codex.service.CodexService;
 import com.example.blog.common.result.Result;
@@ -58,6 +59,7 @@ class BlogHttpIT {
     private static final String ARTICLES = "/api/admin/articles";
     private static final String CATEGORIES = "/api/admin/categories";
     private static final String POLISH = "/api/admin/codex/polish";
+    private static final String CHAT = "/api/admin/codex/chat";
     private static final String BODY = "**有序队列**\n\n<script>alert(42)</script>\n\n[危险](javascript:alert)";
     private static final String TITLE = "Java 并发随记";
     private static final String PRIVATE_TITLE = "尚未公开的修改";
@@ -333,7 +335,7 @@ class BlogHttpIT {
     @Test
     @DisplayName("匿名、权限不足或缺少 CSRF 的用户无法写入文章、请求预览或调用 Codex")
     void rejectUnauthorizedRequests() throws Exception {
-        for (String path : List.of(ARTICLES, CATEGORIES, "/api/admin/preview", POLISH)) {
+        for (String path : List.of(ARTICLES, CATEGORIES, "/api/admin/preview", POLISH, CHAT)) {
             String body = "{\"title\":\"测试\",\"content\":\"受保护内容\"}";
             mvc.perform(post(path).with(anonymous()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value(1002));
@@ -345,6 +347,38 @@ class BlogHttpIT {
         }
         write(post(POLISH), new CodexRequestDTO("字".repeat(32_001)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(1001));
+        verifyNoInteractions(codex);
+    }
+
+    @Test
+    @DisplayName("编辑器支持联网追问和空稿提问，回复保留 Markdown")
+    void chatAboutDraft() throws Exception {
+        mvc.perform(admin(get("/admin/editor"))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("联网搜索")))
+                .andExpect(content().string(containsString("Markdown 排版")));
+        CodexChatDTO followUp = new CodexChatDTO("API", "格式", "model", "还有哪些？",
+                List.of(new CodexChatDTO.Turn("举例", "输入参数")));
+        when(codex.chat(followUp)).thenReturn("## 参数\n\n- `model`");
+        write(post(CHAT), followUp).andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data").value("## 参数\n\n- `model`"));
+
+        when(codex.chat(new CodexChatDTO("", "", "", "怎么写？", List.of()))).thenReturn("先列提纲");
+        writeJson(post(CHAT), "{\"question\":\"怎么写？\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value("先列提纲"));
+    }
+
+    @Test
+    @DisplayName("空问题、超长上下文和畸形历史均在调用模型前被拒绝")
+    void rejectInvalidChat() throws Exception {
+        for (String body : List.of("{}", "{\"question\":\"  \"}", "{\"question\":\"" + "问".repeat(2001) + "\"}",
+                "{\"question\":\"问\",\"history\":[null]}",
+                "{\"question\":\"问\",\"history\":[{\"question\":\"问\",\"answer\":\" \"}]}",
+                "{\"question\":\"问\",\"history\":[" + "{\"question\":\"问\",\"answer\":\"答\"},".repeat(6)
+                        + "{\"question\":\"问\",\"answer\":\"答\"}]}",
+                "{\"question\":\"问\",\"content\":\"" + "文".repeat(31998)
+                        + "\",\"history\":[{\"question\":\"问\",\"answer\":\"答\"}]}")) {
+            writeJson(post(CHAT), body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(1001));
+        }
         verifyNoInteractions(codex);
     }
 
